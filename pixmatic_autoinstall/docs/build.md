@@ -87,7 +87,8 @@ Notas:
 - **`profiles/cli`** (incluye `installer`): live de consola mínimo.
   `packages.x86_64` propio, `pacman.conf` con repos x86-64-v3, solo UEFI
   con systemd-boot (`remove.list` quita GRUB y syslinux; `efiboot/loader/`
-  propio; `bootmodes` en `profiledef.append.sh`), `multi-user.target`, motd,
+  propio; `bootmodes` en `profiledef.append.sh`; initramfs del live sin el
+  hook `memdisk`, solo BIOS, con un drop-in de mkinitcpio), `multi-user.target`, motd,
   `environment`, teclado español, SSH sin contraseña y su
   `prepare_profile.sh` (sin los pasos del escritorio ni
   `change_grub_version`).

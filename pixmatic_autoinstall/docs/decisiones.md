@@ -47,7 +47,14 @@ y se anota aquí.
   defecto de GRUB). Arranca directo; manteniendo pulsado espacio aparece el
   menú. `prepare_profile.sh` no llama a `change_grub_version`; `grub` y
   `syslinux` fuera del live. `mkarchiso` genera la ESP como partición GPT
-  (sirve para `dd` a USB).
+  (sirve para `dd` a USB). **Sin el hook `memdisk`** en el initramfs del
+  live (2026-12-14): solo sirve para arrancar la ISO cargada en RAM por
+  memdisk, que es solo BIOS, y su binario `memdiskfind` es de `syslinux`
+  (sin él, mkinitcpio daba `ERROR: binary not found: 'memdiskfind'`). Lo
+  quita el drop-in `mkinitcpio.conf.d/pixmatic-no-memdisk.conf` del overlay,
+  que filtra `HOOKS` tras el `archiso.conf` de upstream (mkinitcpio los
+  concatena por orden alfabético y los carga con bash), en vez de sustituir
+  `archiso.conf`: así se heredan los demás cambios de upstream en `HOOKS`.
 - **Teclado español en la consola del live** (2026-11-16): `vconsole.conf`
   con `KEYMAP=es` en el overlay (upstream no trae ninguno: era `us`). El
   initramfs de archiso no lleva hook de teclado; lo aplica
