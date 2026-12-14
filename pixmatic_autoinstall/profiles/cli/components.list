@@ -1,0 +1,3 @@
+# Componentes (pixmatic_autoinstall/components/<nombre>/) que incluye el
+# perfil, en orden de aplicación; el perfil se aplica después.
+installer

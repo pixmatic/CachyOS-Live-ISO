@@ -17,35 +17,44 @@ fusionar periódicamente con upstream (`CachyOS/CachyOS-Live-ISO`).
 
 ## Estructura
 
-- `build.sh` — envoltorio de `buildiso.sh` (`sudo ./pixmatic_autoinstall/build.sh [-w] [-r] [-v]`,
-  acepta las opciones de `buildiso.sh` salvo `-p`). Copia los scripts y
-  `archiso/` a `build/pixmatic/tree`, elimina lo de `remove.list`, aplica el
-  overlay `archiso/`, añade `profiledef.append.sh`, hace que la copia de
-  `util-iso.sh` cargue `prepare_profile.sh` y ejecuta `./buildiso.sh -p pixmatic`
-  en la copia. Resultado en `out/pixmatic/`. Requiere Arch/CachyOS con `archiso`.
-- `prepare_profile.sh` — sustituye al `prepare_profile()` de upstream (específico
-  del escritorio). El proceso de build (`run_build`, firma, opciones) sigue
-  siendo el de upstream.
-- `prepare_profile.upstream` — copia de referencia del `prepare_profile()` de
-  upstream. Si upstream lo cambia, `build.sh` se detiene y muestra el diff.
-- `archiso/packages.x86_64` — lista de paquetes propia (solo consola).
-- `archiso/pacman.conf` — el `pacman.conf` de build de upstream con los repos
-  x86-64-v3 delante de `[cachyos]`: los paquetes del live son -v3 (la ISO solo
-  arranca en CPUs x86-64-v3 y el host de build tiene que soportarlo).
-- `pacman.conf.upstream` — copia de referencia de `archiso/pacman.conf` de
-  upstream. Si upstream lo cambia, `build.sh` se detiene y muestra el diff.
-- `archiso/airootfs/` — ficheros que se añaden o sustituyen en el live.
-- `archiso/airootfs/usr/local/bin/pixmatic-install` — el instalador propio
-  (bash, un solo fichero; primera versión de pruebas, ver `docs/fases.md`).
-- `archiso/airootfs/usr/local/bin/pixmatic-menu` — menú del live (`dialog`)
-  que se abre al entrar en tty1 o por SSH (`etc/profile.d/pixmatic-menu.sh`):
-  instalar eligiendo disco, editar `settings.jsonc`, consola o apagar.
-- `settings.jsonc` — configuración de `pixmatic-install`, comentada (todas
-  sus opciones). `build.sh` lo valida y lo copia tal cual (con comentarios,
-  para editarlo en el live; `pixmatic-install` quita las líneas `//` al
-  leerlo) a la ISO como `/etc/pixmatic/settings.jsonc` (permisos 600).
-- `remove.list` — rutas del perfil de upstream que se eliminan de la copia.
-- `profiledef.append.sh` — ajustes que se añaden al final de `profiledef.sh`.
+Construcción por **perfiles** (`profiles/`) y **componentes** reutilizables
+(`components/`), aplicados como capas sobre el `archiso/` de upstream; un
+perfil vacío produce la ISO oficial de escritorio. Detalle en
+`docs/build.md`.
+
+- `build.sh` — envoltorio de `buildiso.sh`
+  (`sudo ./pixmatic_autoinstall/build.sh -P <perfil> [-w] [-r] [-v]`; acepta
+  las opciones de `buildiso.sh` salvo `-p`). Copia los scripts y `archiso/` a
+  `build/pixmatic-<perfil>/tree`, aplica las capas (componentes del perfil y
+  el perfil), genera la lista de paquetes y ejecuta `buildiso.sh` en la
+  copia. Resultado en `out/pixmatic/cachyos-pixmatic-<perfil>.iso`. Requiere
+  Arch/CachyOS con `archiso`.
+- `gen_iso_fn.sh`, `trap_exit.sh` — sustituyen a esas funciones de
+  `util-iso.sh` en la copia (nombre fijo de la ISO; sin falso aviso de error
+  al terminar). No cambian el contenido de la ISO.
+- `profiles/cli/` — perfil de la ISO de consola mínima: `packages.x86_64`,
+  `archiso/` (overlay: `pacman.conf` con repos x86-64-v3, systemd-boot,
+  motd, SSH, teclado…), `remove.list`, `profiledef.append.sh`,
+  `prepare_profile.sh` (sustituye al de upstream, específico del escritorio)
+  con sus referencias de vigilancia (`prepare_profile.upstream`,
+  `pacman.conf.upstream`) y `components.list` (incluye `installer`).
+- `components/installer/` — el instalador propio, reutilizable por cualquier
+  perfil:
+  - `archiso/airootfs/usr/local/bin/pixmatic-install` — el instalador (bash,
+    un solo fichero; primera versión de pruebas, ver `docs/fases.md`).
+  - `archiso/airootfs/usr/local/bin/pixmatic-menu` — menú del live
+    (`dialog`) que se abre al entrar en tty1 o por SSH
+    (`etc/profile.d/pixmatic-menu.sh`): instalar eligiendo disco, editar
+    `settings.jsonc`, consola o apagar.
+  - `archiso/airootfs/usr/local/bin/pixmatic-rescue` y
+    `archiso/airootfs/usr/local/lib/pixmatic/boot.sh` — rescate desde el live.
+  - `settings.jsonc` — configuración de `pixmatic-install`, comentada (todas
+    sus opciones). `build.sh` lo valida y lo copia tal cual (con
+    comentarios, para editarlo en el live; `pixmatic-install` quita las
+    líneas `//` al leerlo) a la ISO como `/etc/pixmatic/settings.jsonc`
+    (permisos 600).
+  - `packages.add`, `profiledef.append.sh` — sus paquetes y permisos.
+- `profiles/*-local/` — perfiles privados (ignorados por git).
 - `docs/` — auditorías de los instaladores oficiales, comparaciones,
   decisiones y el protocolo de sincronización con upstream (índice en
   `docs/README.md`).

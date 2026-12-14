@@ -18,7 +18,11 @@ Construida desde `pixmatic_autoinstall/` (ver [build.md](build.md)).
       `cachyos-settings` (verificar en la prueba que no hacían falta).
 - [x] `default.target` → `multi-user.target`; motd propio.
 - [x] `settings.jsonc` completo y comentado; generación y validación en el build.
-- [ ] **Construir y arrancar en VM**: build, arranque, `settings.jsonc`
+- [x] Perfiles y componentes propios (`build.sh -P`, 2026-12-14): perfil
+      `cli` (esta ISO) y componente `installer`. Comprobado con un
+      `buildiso.sh` simulado: un perfil vacío da el mismo árbol que upstream
+      y `cli`, el mismo que antes del cambio.
+- [ ] **Construir y arrancar en VM** (`build.sh -P cli`): build, arranque, `settings.jsonc`
       presente. (`cachyos-installer` ya no va en la ISO: la prueba de
       instalación es la de `pixmatic-install`, Fase 4.)
 

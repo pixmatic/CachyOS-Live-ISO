@@ -74,35 +74,53 @@ git merge --abort
 ## 5. Revisión obligatoria (aunque no haya conflictos)
 
 ```sh
-# a) prepare_profile() de upstream: si hay diff, ver si hay que llevar algo a
-#    pixmatic_autoinstall/prepare_profile.sh y regenerar la referencia
-diff <(awk '/^prepare_profile\(\)/,/^}/' util-iso.sh) pixmatic_autoinstall/prepare_profile.upstream \
-  && echo "prepare_profile sin cambios"
-# awk '/^prepare_profile\(\)/,/^}/' util-iso.sh > pixmatic_autoinstall/prepare_profile.upstream
+# a) prepare_profile() de upstream: si hay diff, ver si hay que llevar algo
+#    al prepare_profile.sh de esa capa y regenerar su referencia
+find pixmatic_autoinstall/profiles pixmatic_autoinstall/components \
+    -mindepth 2 -maxdepth 2 -name prepare_profile.upstream 2>/dev/null \
+  | while read -r ref; do
+  diff <(awk '/^prepare_profile\(\)/,/^}/' util-iso.sh) "$ref" && echo "sin cambios: $ref"
+done
+# awk '/^prepare_profile\(\)/,/^}/' util-iso.sh > pixmatic_autoinstall/profiles/cli/prepare_profile.upstream
 
 # b) cambios en cómo se construye la ISO
 git diff --staged -- buildiso.sh util-iso.sh util.sh util-iso-mount.sh archiso/profiledef.sh
 
-# c) rutas de remove.list (relativas a archiso/) que ya no existen en upstream
-#    (-L: algunas son symlinks que apuntan a rutas del live, no del repo)
-grep -vE '^\s*(#|$)' pixmatic_autoinstall/remove.list | while read -r p; do
-  [ -e "archiso/$p" ] || [ -L "archiso/$p" ] || echo "no existe: $p"
+# c) rutas de los remove.list de las capas que ya no existen en upstream ni
+#    en el overlay de otra capa (-L: algunas son symlinks que apuntan a rutas
+#    del live, no del repo)
+find pixmatic_autoinstall/profiles pixmatic_autoinstall/components \
+    -mindepth 2 -maxdepth 2 -name remove.list 2>/dev/null \
+  | while read -r f; do
+  grep -vE '^\s*(#|$)' "$f" | while read -r p; do
+    for d in archiso $(find pixmatic_autoinstall/profiles pixmatic_autoinstall/components \
+                           -mindepth 2 -maxdepth 2 -name archiso 2>/dev/null); do
+      [ -e "$d/$p" ] || [ -L "$d/$p" ] && continue 2
+    done
+    echo "no existe ($f): $p"
+  done
 done
 
-# d) paquetes de packages.x86_64 que no están en los repos de esta máquina
-#    (requiere los repos de CachyOS configurados; solo muestra los que faltan)
-grep -vE '^\s*(#|$)' pixmatic_autoinstall/archiso/packages.x86_64 \
-  | xargs pacman -Si 2>&1 >/dev/null | grep -i 'error'
+# d) paquetes de las listas de las capas (packages.x86_64, packages.add) que
+#    no están en los repos de esta máquina (requiere los repos de CachyOS
+#    configurados; solo muestra los que faltan)
+find pixmatic_autoinstall/profiles pixmatic_autoinstall/components \
+    -mindepth 2 -maxdepth 2 \( -name packages.x86_64 -o -name packages.add \) 2>/dev/null \
+  | xargs sed -e 's/#.*//' -e '/^\s*$/d' \
+  | xargs sh -c 'pacman -Si "$@" 2>&1 >/dev/null' sh | grep -i 'error'
+#    (sh -c: en zsh, «2>&1 >/dev/null» también deja pasar stdout por MULTIOS)
 
 # e) cambios en la lista de paquetes de escritorio (pistas de renombrados)
 git diff --staged -- archiso/packages_desktop.x86_64
 
-# f) pacman.conf de build: si hay diff, llevarlo a
-#    pixmatic_autoinstall/archiso/pacman.conf (conservando los repos -v3) y
-#    regenerar la referencia
-diff archiso/pacman.conf pixmatic_autoinstall/pacman.conf.upstream \
-  && echo "pacman.conf sin cambios"
-# cp archiso/pacman.conf pixmatic_autoinstall/pacman.conf.upstream
+# f) pacman.conf de build: si hay diff, llevarlo al archiso/pacman.conf de
+#    esa capa (en cli, conservando los repos -v3) y regenerar la referencia
+find pixmatic_autoinstall/profiles pixmatic_autoinstall/components \
+    -mindepth 2 -maxdepth 2 -name pacman.conf.upstream 2>/dev/null \
+  | while read -r ref; do
+  diff archiso/pacman.conf "$ref" && echo "sin cambios: $ref"
+done
+# cp archiso/pacman.conf pixmatic_autoinstall/profiles/cli/pacman.conf.upstream
 ```
 
 Comprobar que no queda ningún conflicto sin resolver (no debe mostrar nada):

@@ -1,21 +1,31 @@
 #!/bin/bash
 #
-# Construye la ISO pixmatic usando el buildiso.sh de upstream sobre una copia
-# del repo, sin modificar ningún fichero versionado:
-#   1. copia los scripts y archiso/ a build/pixmatic/tree
-#   2. elimina las rutas de remove.list y aplica el overlay archiso/
-#      (incluye pacman.conf con los repos x86-64-v3)
-#   3. añade profiledef.append.sh al final de la copia de profiledef.sh
-#   4. valida settings.jsonc (configuración de pixmatic-install) y lo copia
-#      tal cual, con comentarios, a /etc/pixmatic/settings.jsonc
-#   5. hace que la copia de util-iso.sh cargue prepare_profile.sh (sustituye
-#      al prepare_profile() de upstream, que es específico del escritorio) y
-#      trap_exit.sh (no avisa de error al terminar bien; PR #122 de upstream)
-#   6. ejecuta ./buildiso.sh -p pixmatic en la copia y mueve el resultado a
-#      out/pixmatic, con nombre fijo (${iso_name}.iso, sin fecha; ver
-#      gen_iso_fn() en prepare_profile.sh), sustituyendo la build anterior
+# Construye la ISO de un perfil (pixmatic_autoinstall/profiles/<perfil>/)
+# usando el buildiso.sh de upstream sobre una copia del repo, sin modificar
+# ningún fichero versionado. Un perfil vacío produce la misma ISO que
+# ./buildiso.sh (el escritorio de upstream): toda personalización la aportan
+# las capas, que son los componentes que lista el perfil en components.list
+# (pixmatic_autoinstall/components/<nombre>/), en orden, y el propio perfil.
 #
-# Uso: sudo ./pixmatic_autoinstall/build.sh [opciones de buildiso.sh salvo -p]
+#   1. copia los scripts y archiso/ a build/pixmatic-<perfil>/tree
+#   2. aplica, capa a capa, su remove.list y su overlay archiso/
+#   3. genera la lista de paquetes: el packages.x86_64 de la capa que lo
+#      tenga (si ninguna, el packages_desktop.x86_64 de upstream) con los
+#      packages.remove y packages.add de todas las capas
+#   4. añade los profiledef.append.sh de las capas al final de profiledef.sh
+#   5. valida el settings.jsonc de la última capa que lo tenga y lo copia tal
+#      cual, con comentarios, a /etc/pixmatic/settings.jsonc
+#   6. hace que la copia de util-iso.sh cargue gen_iso_fn.sh (nombre fijo),
+#      trap_exit.sh (no avisa de error al terminar bien; PR #122 de upstream)
+#      y, si una capa lo trae, su prepare_profile.sh
+#   7. ejecuta ./buildiso.sh en la copia (-p pixmatic-<perfil> con
+#      prepare_profile.sh propio; -p desktop con el de upstream) y mueve el
+#      resultado a out/pixmatic, con nombre fijo (${iso_name}.iso, sin fecha),
+#      sustituyendo la build anterior de ese perfil
+#
+# Formato de las capas: docs/build.md, sección «Perfiles y componentes».
+#
+# Uso: sudo ./pixmatic_autoinstall/build.sh -P <perfil> [opciones de buildiso.sh salvo -p]
 
 set -e
 
@@ -25,40 +35,152 @@ src_dir="$(dirname "${pix_dir}")"
 source "${src_dir}/util-msg.sh"
 import "${src_dir}/util.sh"
 
-tree_dir="${src_dir}/build/pixmatic/tree"
-out_dir="${src_dir}/out/pixmatic"
-profile="pixmatic"
-# Nombre fijo de la ISO (sin fecha); lo usa gen_iso_fn() de prepare_profile.sh
-export PIXMATIC_ISO_NAME="cachyos-pixmatic"
-iso_name="${PIXMATIC_ISO_NAME}"
+usage() {
+    echo "Usage: ${0##*/} -P <profile> [buildiso.sh options except -p]"
+    echo '    -P <profile>       profile from pixmatic_autoinstall/profiles/ (required)'
+    echo '    -c, -r, -w, -v     passed to buildiso.sh (see ./buildiso.sh -h)'
+    echo '    -h                 This help'
+    exit $1
+}
 
 check_root "$0" "$@"
 
-# Si upstream cambia prepare_profile(), revisar qué hay que llevar a
-# prepare_profile.sh antes de actualizar la referencia.
-if ! diff -u "${pix_dir}/prepare_profile.upstream" \
+# -P es nuestro; el resto se reenvía a buildiso.sh (mismas letras que su
+# getopts, salvo -p, que lo fija este script).
+pix_profile=""
+buildiso_args=()
+while getopts 'P:p:cvhrw' arg; do
+    case "${arg}" in
+        P) pix_profile="${OPTARG}" ;;
+        p) die "-p is set by build.sh; use -P <profile> to choose a pixmatic profile" ;;
+        h) usage 0 ;;
+        \?) usage 1 ;;
+        *) buildiso_args+=("-${arg}") ;;
+    esac
+done
+shift $((OPTIND - 1))
+buildiso_args+=("$@")
+
+[[ -n "${pix_profile}" ]] || { error "A profile is required (-P <profile>)"; usage 1; }
+
+# Nombres de perfil y componente. Sin '.': el borrado de la build anterior
+# (cachyos-pixmatic-<perfil>.*) no debe alcanzar la ISO de otro perfil.
+valid_name() {
+    [[ "$1" =~ ^[a-z0-9][a-z0-9_-]*$ ]]
+}
+
+# Entradas de una lista (sin comentarios ni espacios)
+list_entries() {
+    sed -e 's/#.*//' -e 's/[[:space:]]//g' -e '/^$/d' "$1"
+}
+
+# Ruta de una capa relativa a pixmatic_autoinstall/, para los mensajes
+layer_name() {
+    echo "${1#${pix_dir}/}"
+}
+
+valid_name "${pix_profile}" \
+    || die "Invalid profile name [%s]: use lowercase letters, digits, '_' and '-'" "${pix_profile}"
+profile_dir="${pix_dir}/profiles/${pix_profile}"
+[[ -d "${profile_dir}" ]] || die "Profile not found: [%s]" "${profile_dir}"
+
+profile="pixmatic-${pix_profile}"
+tree_dir="${src_dir}/build/${profile}/tree"
+out_dir="${src_dir}/out/pixmatic"
+# Nombre fijo de la ISO (sin fecha); lo usa gen_iso_fn() de gen_iso_fn.sh
+export PIXMATIC_ISO_NAME="cachyos-${profile}"
+iso_name="${PIXMATIC_ISO_NAME}"
+
+# Capas, en orden de aplicación: componentes del perfil y el perfil
+layers=()
+if [[ -f "${profile_dir}/components.list" ]]; then
+    while read -r comp; do
+        valid_name "${comp}" || die "Invalid component name [%s] in %s" "${comp}" "${profile_dir}/components.list"
+        [[ -d "${pix_dir}/components/${comp}" ]] || die "Component not found: [%s]" "${pix_dir}/components/${comp}"
+        for layer in "${layers[@]}"; do
+            [[ "${layer}" != "${pix_dir}/components/${comp}" ]] || die "Component listed twice: [%s]" "${comp}"
+        done
+        layers+=("${pix_dir}/components/${comp}")
+    done < <(list_entries "${profile_dir}/components.list")
+fi
+layers+=("${profile_dir}")
+
+# Validación de las capas. Un fichero desconocido es un error (una errata no
+# debe ignorarse en silencio); packages.x86_64 y prepare_profile.sh solo
+# pueden venir de una capa.
+packages_layer=""
+prepare_layer=""
+settings_file=""
+for layer in "${layers[@]}"; do
+    for entry in "${layer}"/* "${layer}"/.[!.]*; do
+        [[ -e "${entry}" || -L "${entry}" ]] || continue
+        case "${entry##*/}" in
+            components.list)
+                [[ "${layer}" == "${profile_dir}" ]] \
+                    || die "components.list is only allowed in profiles: [%s]" "${entry}" ;;
+            remove.list|archiso|packages.x86_64|packages.remove|packages.add|profiledef.append.sh|\
+            settings.jsonc|prepare_profile.sh|prepare_profile.upstream|pacman.conf.upstream|*.md) ;;
+            *) die "Unknown file in layer: [%s]" "${entry}" ;;
+        esac
+    done
+    for entry in "${layer}"/archiso/packages*.x86_64; do
+        if [[ -e "${entry}" ]]; then
+            die "Package lists go in the layer itself (packages.x86_64, packages.add, packages.remove), not in archiso/: [%s]" "${entry}"
+        fi
+    done
+    if [[ -f "${layer}/packages.x86_64" ]]; then
+        [[ -z "${packages_layer}" ]] \
+            || die "packages.x86_64 in more than one layer: [%s] and [%s]" "$(layer_name "${packages_layer}")" "$(layer_name "${layer}")"
+        packages_layer="${layer}"
+    fi
+    if [[ -f "${layer}/prepare_profile.sh" ]]; then
+        [[ -z "${prepare_layer}" ]] \
+            || die "prepare_profile.sh in more than one layer: [%s] and [%s]" "$(layer_name "${prepare_layer}")" "$(layer_name "${layer}")"
+        [[ -f "${layer}/prepare_profile.upstream" ]] \
+            || die "%s/prepare_profile.sh requires prepare_profile.upstream (copy of upstream's prepare_profile())" "$(layer_name "${layer}")"
+        prepare_layer="${layer}"
+    fi
+    if [[ -f "${layer}/archiso/pacman.conf" && ! -f "${layer}/pacman.conf.upstream" ]]; then
+        die "%s/archiso/pacman.conf requires pacman.conf.upstream (copy of upstream's archiso/pacman.conf)" "$(layer_name "${layer}")"
+    fi
+    if [[ -f "${layer}/settings.jsonc" ]]; then
+        settings_file="${layer}/settings.jsonc"
+    fi
+done
+
+# Con prepare_profile.sh propio, el nombre del perfil llega a /etc/edition-tag;
+# con el de upstream hay que usar "desktop", el único perfil que acepta.
+if [[ -n "${prepare_layer}" ]]; then
+    buildiso_profile="${profile}"
+else
+    buildiso_profile="desktop"
+fi
+
+# Si upstream cambia prepare_profile(), revisar qué hay que llevar al
+# prepare_profile.sh de la capa antes de actualizar la referencia.
+if [[ -n "${prepare_layer}" ]] && ! diff -u "${prepare_layer}/prepare_profile.upstream" \
         <(awk '/^prepare_profile\(\)/,/^}/' "${src_dir}/util-iso.sh"); then
     error "prepare_profile() ha cambiado en upstream (diff arriba)."
-    plain "Revisa si hay que incorporar algo a pixmatic_autoinstall/prepare_profile.sh y actualiza la referencia:"
-    plain "awk '/^prepare_profile\\\\(\\\\)/,/^}/' util-iso.sh > pixmatic_autoinstall/prepare_profile.upstream"
+    plain "Revisa si hay que incorporar algo a pixmatic_autoinstall/$(layer_name "${prepare_layer}")/prepare_profile.sh y actualiza la referencia:"
+    plain "awk '/^prepare_profile\\\\(\\\\)/,/^}/' util-iso.sh > pixmatic_autoinstall/$(layer_name "${prepare_layer}")/prepare_profile.upstream"
     exit 1
 fi
 
-# pacman.conf del overlay = el de upstream + repos x86-64-v3. Si upstream lo
-# cambia, llevar el cambio al overlay antes de actualizar la referencia.
-if ! diff -u "${pix_dir}/pacman.conf.upstream" "${src_dir}/archiso/pacman.conf"; then
-    error "archiso/pacman.conf ha cambiado en upstream (diff arriba)."
-    plain "Lleva el cambio a pixmatic_autoinstall/archiso/pacman.conf (conservando los repos -v3) y actualiza la referencia:"
-    plain "cp archiso/pacman.conf pixmatic_autoinstall/pacman.conf.upstream"
-    exit 1
-fi
+# El pacman.conf de build de una capa = el de upstream + sus cambios. Si
+# upstream lo cambia, llevar el cambio a la capa antes de actualizar la
+# referencia.
+for layer in "${layers[@]}"; do
+    [[ -f "${layer}/pacman.conf.upstream" ]] || continue
+    if ! diff -u "${layer}/pacman.conf.upstream" "${src_dir}/archiso/pacman.conf"; then
+        error "archiso/pacman.conf ha cambiado en upstream (diff arriba)."
+        plain "Lleva el cambio a pixmatic_autoinstall/$(layer_name "${layer}")/archiso/pacman.conf y actualiza la referencia:"
+        plain "cp archiso/pacman.conf pixmatic_autoinstall/$(layer_name "${layer}")/pacman.conf.upstream"
+        exit 1
+    fi
+done
 
-type -P jq > /dev/null || die "jq is required to generate the installer settings"
-
-# Los paquetes del live son x86-64-v3 y mkarchiso ejecuta sus scriptlets y
-# hooks en el host durante la build: el host tiene que soportar x86-64-v3.
-if ! /lib/ld-linux-x86-64.so.2 --help | grep -q 'x86-64-v3 (supported'; then
-    die "This host's CPU does not support x86-64-v3, required to build the ISO with -v3 packages"
+if [[ -n "${settings_file}" ]]; then
+    type -P jq > /dev/null || die "jq is required to validate settings.jsonc"
 fi
 
 # trap_exit.sh replica el PR #122 de upstream; si ya está incorporado, sobra.
@@ -71,38 +193,100 @@ rm -rf "${tree_dir}"
 mkdir -p "${tree_dir}" "${out_dir}"
 cp -a "${src_dir}"/*.sh "${src_dir}/archiso" "${tree_dir}/"
 
-msg2 "Removing paths listed in remove.list"
-while read -r path; do
-    [[ -z "${path}" || "${path}" == \#* ]] && continue
-    rm -rf "${tree_dir:?}/archiso/${path}"
-done < "${pix_dir}/remove.list"
+# 2. remove.list y overlay, capa a capa: el remove.list de una capa puede
+# quitar también ficheros de las capas anteriores.
+for layer in "${layers[@]}"; do
+    msg2 "Applying layer [$(layer_name "${layer}")]"
+    if [[ -f "${layer}/remove.list" ]]; then
+        while read -r path; do
+            [[ -z "${path}" || "${path}" == \#* ]] && continue
+            rm -rf "${tree_dir:?}/archiso/${path}"
+        done < "${layer}/remove.list"
+    fi
+    if [[ -d "${layer}/archiso" ]]; then
+        cp -a --remove-destination "${layer}/archiso/." "${tree_dir}/archiso/"
+    fi
+done
 
-msg2 "Applying overlay"
-cp -a --remove-destination "${pix_dir}/archiso/." "${tree_dir}/archiso/"
-cat "${pix_dir}/profiledef.append.sh" >> "${tree_dir}/archiso/profiledef.sh"
-printf '\nimport "%s"\n' "${pix_dir}/prepare_profile.sh" "${pix_dir}/trap_exit.sh" >> "${tree_dir}/util-iso.sh"
+# 3. Lista de paquetes. Quitar un paquete que no está es un error (errata, o
+# un cambio de la lista base que la capa no ha seguido); añadir uno que ya
+# está no lo es (dos capas pueden necesitar el mismo).
+msg2 "Generating packages.x86_64"
+packages="${tree_dir}/archiso/packages.x86_64"
+if [[ -n "${packages_layer}" ]]; then
+    cp "${packages_layer}/packages.x86_64" "${packages}"
+else
+    [[ -f "${tree_dir}/archiso/packages_desktop.x86_64" ]] \
+        || die "archiso/packages_desktop.x86_64 not found: has upstream renamed it?"
+    cp "${tree_dir}/archiso/packages_desktop.x86_64" "${packages}"
+fi
+for layer in "${layers[@]}"; do
+    if [[ -f "${layer}/packages.remove" ]]; then
+        while read -r pkg; do
+            list_entries "${packages}" | grep -qxF "${pkg}" \
+                || die "%s/packages.remove: [%s] is not in the package list" "$(layer_name "${layer}")" "${pkg}"
+            # Comparación literal (hay nombres con '+' o '.')
+            awk -v pkg="${pkg}" '{ l = $0; sub(/#.*/, "", l); gsub(/[[:space:]]/, "", l) } l != pkg' \
+                "${packages}" > "${packages}.new"
+            mv "${packages}.new" "${packages}"
+        done < <(list_entries "${layer}/packages.remove")
+    fi
+    if [[ -f "${layer}/packages.add" ]]; then
+        printf '\n# --- %s/packages.add ---\n' "$(layer_name "${layer}")" >> "${packages}"
+        while read -r pkg; do
+            list_entries "${packages}" | grep -qxF "${pkg}" || echo "${pkg}" >> "${packages}"
+        done < <(list_entries "${layer}/packages.add")
+    fi
+done
+# El prepare_profile() de upstream copia packages_desktop.x86_64 sobre
+# packages.x86_64: se deja igual para que use esta misma lista.
+cp "${packages}" "${tree_dir}/archiso/packages_desktop.x86_64"
 
-# settings.jsonc va tal cual (con comentarios, para editarlo en el live);
+# 4. profiledef.sh
+for layer in "${layers[@]}"; do
+    if [[ -f "${layer}/profiledef.append.sh" ]]; then
+        printf '\n# --- %s/profiledef.append.sh ---\n' "$(layer_name "${layer}")" >> "${tree_dir}/archiso/profiledef.sh"
+        cat "${layer}/profiledef.append.sh" >> "${tree_dir}/archiso/profiledef.sh"
+    fi
+done
+
+# 5. settings.jsonc va tal cual (con comentarios, para editarlo en el live);
 # pixmatic-install quita las líneas // al leerlo. Aquí solo se valida igual
 # que lo hará el instalador, para no generar una ISO con un fichero roto.
-msg2 "Installing settings.jsonc"
-grep -Ev '^[[:space:]]*//' "${pix_dir}/settings.jsonc" | jq -e 'type == "object"' > /dev/null \
-    || die "settings.jsonc is not a JSON object once // lines are removed"
-install -Dm600 "${pix_dir}/settings.jsonc" "${tree_dir}/archiso/airootfs/etc/pixmatic/settings.jsonc"
+if [[ -n "${settings_file}" ]]; then
+    msg2 "Installing settings.jsonc [$(layer_name "${settings_file}")]"
+    grep -Ev '^[[:space:]]*//' "${settings_file}" | jq -e 'type == "object"' > /dev/null \
+        || die "%s is not a JSON object once // lines are removed" "${settings_file}"
+    install -Dm600 "${settings_file}" "${tree_dir}/archiso/airootfs/etc/pixmatic/settings.jsonc"
+fi
 
-msg "Running buildiso.sh"
+# Los paquetes x86-64-v3 (repos $arch_v3 en el pacman.conf de build) ejecutan
+# sus scriptlets y hooks en el host durante la build: tiene que soportar -v3.
+if grep -q 'arch_v3' "${tree_dir}/archiso/pacman.conf" \
+        && ! /lib/ld-linux-x86-64.so.2 --help | grep -q 'x86-64-v3 (supported'; then
+    die "This host's CPU does not support x86-64-v3, required to build the ISO with -v3 packages"
+fi
+
+# 6. Funciones que sustituyen a las de upstream (se cargan al final de util-iso.sh)
+printf '\nimport "%s"\n' "${pix_dir}/gen_iso_fn.sh" "${pix_dir}/trap_exit.sh" >> "${tree_dir}/util-iso.sh"
+if [[ -n "${prepare_layer}" ]]; then
+    printf '\nimport "%s"\n' "${prepare_layer}/prepare_profile.sh" >> "${tree_dir}/util-iso.sh"
+fi
+
+# 7. Build
+msg "Running buildiso.sh -p ${buildiso_profile}"
 cd "${tree_dir}"
 # El resultado se comprueba por la ISO generada (el árbol es nuevo), no solo
 # por el código de salida.
 rc=0
-./buildiso.sh "$@" -p "${profile}" || rc=$?
+./buildiso.sh "${buildiso_args[@]}" -p "${buildiso_profile}" || rc=$?
 
-if [[ ! -f "${tree_dir}/out/${profile}/${iso_name}.iso" ]]; then
+if [[ ! -f "${tree_dir}/out/${buildiso_profile}/${iso_name}.iso" ]]; then
     die "buildiso.sh did not produce ${iso_name}.iso (exit code ${rc})"
 fi
 # Con nombre fijo, la build nueva sustituye a la anterior; se borran antes sus
 # ficheros para no dejar restos que ya no se generen (p. ej. un .sig viejo).
 rm -f "${out_dir}/${iso_name}".*
-mv "${tree_dir}/out/${profile}"/* "${out_dir}/"
+mv "${tree_dir}/out/${buildiso_profile}"/* "${out_dir}/"
 [[ -n "${SUDO_USER}" ]] && chown -R "${SUDO_USER}:" "${out_dir}"
 msg "ISO in [${out_dir}]"

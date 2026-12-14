@@ -63,6 +63,26 @@ y se anota aquí.
 - `packages.x86_64` propio (~50 paquetes), sin Plasma, Calamares, herramientas
   de VM ni de rescate; sin `cachyos-hooks` ni `cachyos-settings` (verificar en
   la prueba que no hacían falta). `default.target` → `multi-user.target`.
+- **Perfiles y componentes propios** (2026-12-14): `build.sh -P <perfil>`
+  (obligatorio) aplica como capas sobre el `archiso/` de upstream los
+  componentes que lista el perfil (`components/<nombre>/`, reutilizables) y
+  el propio perfil (`profiles/<nombre>/`). **Un perfil vacío produce la misma
+  ISO que `./buildiso.sh`** (escritorio de upstream): toda personalización
+  (overlay, `remove.list`, paquetes, `profiledef.append.sh`,
+  `settings.jsonc`, `prepare_profile.sh`) va en capas. Lo que había hasta
+  ahora pasa al perfil **`cli`** y al componente **`installer`** (el
+  instalador propio, aparte porque puede usarse en otros perfiles). Las
+  menciones de este documento a `remove.list`, `profiledef.append.sh`,
+  `prepare_profile.sh`, el overlay o `packages.x86_64` anteriores a esta
+  fecha se refieren hoy a los de `profiles/cli/`, y las de `settings.jsonc`,
+  al de `components/installer/`. Se descarta usar el mecanismo de upstream
+  (`buildiso.sh -p` con una rama en `prepare_profile()`): solo cambia
+  paquetes y display manager sobre un `archiso/` compartido y exigiría
+  modificar `util-iso.sh`, `profiledef.sh` y `pacman.conf` de upstream, con
+  conflictos en casi cada merge. También un perfil de archiso completo y
+  propio: se perdería la herencia automática de los cambios de upstream. Dos
+  niveles (componentes y perfil), sin componentes anidados. Detalle en
+  [build.md](build.md#perfiles-y-componentes).
 
 ## 3. Referencia del sistema instalado
 
@@ -340,7 +360,7 @@ añade estos repos.
 ## 8. Configuración del instalador (`settings.jsonc`)
 
 - La configuración del instalador propio va en
-  **`pixmatic_autoinstall/settings.jsonc`** (2026-11-16), con su estilo: todas
+  **`pixmatic_autoinstall/settings.jsonc`** (hoy `components/installer/settings.jsonc`, §2) (2026-11-16), con su estilo: todas
   las opciones presentes y las no usadas comentadas con descripción, valores
   y valor por defecto. Tendrá al menos:
   - una clave para **activar/desactivar la personalización «omarchy»**

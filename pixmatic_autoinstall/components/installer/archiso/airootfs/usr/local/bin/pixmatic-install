@@ -17,9 +17,10 @@
 #   lista, tras confirmar el borrado; al terminar, el menú ofrece apagar,
 #   reiniciar o salir a la consola. La configuración es
 #   /etc/pixmatic/settings.jsonc, copia tal cual de
-#   pixmatic_autoinstall/settings.jsonc (con sus comentarios, que describen
-#   las claves, para editarlo en el live). Se quitan las líneas que empiezan
-#   por // y el resto tiene que ser JSON.
+#   pixmatic_autoinstall/components/installer/settings.jsonc (o del de un
+#   perfil), con sus comentarios, que describen las claves, para editarlo en
+#   el live. Se quitan las líneas que empiezan por // y el resto tiene que
+#   ser JSON.
 #
 # Si falla, deja todo montado en /mnt (y el LUKS abierto) para depurar;
 # volver a ejecutarlo empieza de cero.

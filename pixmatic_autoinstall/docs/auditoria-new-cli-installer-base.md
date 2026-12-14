@@ -107,7 +107,7 @@ Valores por defecto que se aplican al omitir claves
   (sin efecto con systemd-boot), `autologin: false`, `encrypt_swap: false`,
   `subvolumes` por defecto (`use_default_subvolumes = true`).
 
-> Nota: `pixmatic_autoinstall/settings.jsonc` usa particiones explícitas
+> Nota: `pixmatic_autoinstall/settings.jsonc` (hoy `components/installer/settings.jsonc`) usa particiones explícitas
 > (`partitions`, ESP de `2G`) y `"desktop": "kde"`, y no lleva
 > `luks_passphrase` (la ISO trae aún `0.12.4`, que la rechazaría). Desde
 > `0.13.0` las dos formas acaban en la misma estrategia `CreateLayout`; con el

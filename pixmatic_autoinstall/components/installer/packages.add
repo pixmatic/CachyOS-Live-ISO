@@ -1,0 +1,20 @@
+# Paquetes que necesita el componente installer en el live; build.sh los
+# añade a la lista del perfil (los que ya estén no se repiten).
+
+# Instalador propio pixmatic-install: pacstrap y arch-chroot, chwd, y jq para
+# leer settings.jsonc; dialog para su menú (pixmatic-menu)
+arch-install-scripts
+chwd
+jq
+dialog
+
+# Discos y sistemas de ficheros: solo lo que usa el instalador propio (GPT con
+# sgdisk/sfdisk, ESP vfat, btrfs, LUKS2). e2fsprogs lo arrastra krb5 de todos
+# modos. nvme-cli: borrado seguro del disco antes de particionar
+# (nvme format --ses / nvme sanitize); blkdiscard (util-linux) para el resto.
+btrfs-progs
+cryptsetup
+dosfstools
+e2fsprogs
+gptfdisk
+nvme-cli
