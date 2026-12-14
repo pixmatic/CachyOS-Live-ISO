@@ -39,3 +39,7 @@ sudo
 nano
 less
 bash-completion
+
+# Barra de progreso del hook archiso al copiar la ISO a RAM (copytoram); sin
+# él usa cp, sin progreso. Upstream también lo incluye.
+pv

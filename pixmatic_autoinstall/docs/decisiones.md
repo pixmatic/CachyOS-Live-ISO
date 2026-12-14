@@ -70,6 +70,8 @@ y se anota aquí.
 - `packages.x86_64` propio (~50 paquetes), sin Plasma, Calamares, herramientas
   de VM ni de rescate; sin `cachyos-hooks` ni `cachyos-settings` (verificar en
   la prueba que no hacían falta). `default.target` → `multi-user.target`.
+  Con `pv` (2026-12-14), como upstream: el hook `archiso` lo usa para
+  mostrar el progreso de `copytoram` (sin él, avisa y copia con `cp`).
 - **Perfiles y componentes propios** (2026-12-14): `build.sh -P <perfil>`
   (obligatorio) aplica como capas sobre el `archiso/` de upstream los
   componentes que lista el perfil (`components/<nombre>/`, reutilizables) y
