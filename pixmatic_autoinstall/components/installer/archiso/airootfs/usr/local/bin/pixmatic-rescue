@@ -117,20 +117,23 @@ mount_installed() {  # <disco>
 }
 
 regenerate_boot() {  # <disco>
-    local disk="$1" preset
+    local disk="$1" preset uki
     mount_installed "${disk}"
     preset="${mnt}/etc/mkinitcpio.d/linux-cachyos.preset"
-    grep -q '^default_uki=' "${preset}" 2> /dev/null \
-        || die "${preset#"${mnt}"} has no default_uki: not a system that boots from a UKI"
+    # La UKI, relativa a la ESP, sale del preset del sistema: las
+    # instalaciones anteriores al 2026-12-14 la tienen en EFI/Linux/
+    uki="$(sed -nE 's|^default_uki="?/boot/([^"]+)"?$|\1|p' "${preset}" 2> /dev/null)"
+    [[ -n ${uki} ]] \
+        || die "${preset#"${mnt}"} has no default_uki in /boot: not a system that boots from a UKI"
 
     step "Regenerating the UKI"
     arch-chroot "${mnt}" mkinitcpio -P
-    [[ -s ${mnt}/boot/${pixmatic_uki} ]] || die "missing UKI in the ESP"
-    ls -l "${mnt}/boot/${pixmatic_uki}"
+    [[ -s ${mnt}/boot/${uki} ]] || die "missing UKI in the ESP"
+    ls -l "${mnt}/boot/${uki}"
     echo "cmdline: $(< "${mnt}/etc/kernel/cmdline")"
 
     step "Creating the UEFI boot entry"
-    pixmatic_boot_entry "${disk}" "$(lsblk -dno PARTN "${esp}")"
+    pixmatic_boot_entry "${disk}" "$(lsblk -dno PARTN "${esp}")" "${uki}"
     efibootmgr
 
     step "Boot regenerated"

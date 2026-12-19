@@ -615,9 +615,9 @@ sigue el orden de §5. Lo que concreta o cambia respecto a lo anterior:
     (sin dueño; el hook de mkinitcpio solo lo crea desde
     `/usr/share/mkinitcpio/hook.preset` si no existe): la plantilla de
     mkinitcpio 42 (`PRESETS=('default')`, sin fallback, la misma que reciben
-    los oficiales) con
-    `default_uki="/boot/EFI/Linux/cachyos-linux-cachyos.efi"` en lugar de
-    `default_image`. mkinitcpio monta la UKI (systemd-stub de `systemd`,
+    los oficiales) con `default_uki` en lugar de `default_image`: hoy
+    `"/boot/EFI/BOOT/BOOTX64.EFI"` (ver abajo; hasta el 2026-12-14,
+    `"/boot/EFI/Linux/cachyos-linux-cachyos.efi"`). mkinitcpio monta la UKI (systemd-stub de `systemd`,
     `objcopy` de `binutils`, que llega por `base-devel`) con el microcódigo
     (hook `microcode`) y la cmdline de `/etc/kernel/cmdline`. `ALL_kver` sigue
     en `/boot/vmlinuz-linux-cachyos`: mkinitcpio lee de ahí la versión, así
@@ -628,17 +628,29 @@ sigue el orden de §5. Lo que concreta o cambia respecto a lo anterior:
   - Tras `chwd`, `pixmatic_boot_entry` (de
     `/usr/local/lib/pixmatic/boot.sh`, compartida con `pixmatic-rescue`, §11):
     `efibootmgr --create --disk <disco> --part 1 --label
-    CachyOS --loader '\EFI\Linux\cachyos-linux-cachyos.efi'`, sin argumentos
+    'CachyOS Prueba' --loader '\EFI\BOOT\BOOTX64.EFI'`, sin argumentos
     (sin Secure Boot, systemd-stub usaría los argumentos de la entrada en
     lugar de la cmdline de la UKI); `--create` la pone la primera en
-    `BootOrder`. Antes se borran las entradas `CachyOS` que apuntan a esa
-    misma ruta (de instalaciones anteriores).
+    `BootOrder`. Si ya hay una activa con esa etiqueta que apunta a la
+    misma ESP (PARTUUID) y a la misma UKI, se conserva tal cual (caso del
+    rescate); las demás con esa etiqueta se borran, apunten donde apunten,
+    porque tiene que ser única (ver abajo).
+  - **Limpieza de entradas del sistema sobrescrito** (2026-12-14): una
+    entrada UEFI identifica la ESP por el GUID de su partición
+    (`HD(<n.º>,GPT,<PARTUUID>,…)`), no por el número de disco, así que el
+    orden de enumeración de los discos no le afecta; reinstalar crea
+    particiones con GUID nuevos. Antes de borrar el disco, el instalador
+    guarda los PARTUUID de sus particiones y, nada más reparticionar,
+    borra las entradas que apuntan a ellos, se llamen como se llamen
+    (también las que crea el firmware, con ruta física `PciRoot(…)/…/HD(…)`).
+    Se hace ahí y no al final porque, si la instalación falla, ya no habría
+    forma de reconocerlas. No se tocan las entradas de otros discos.
   - Lo que se pierde: el menú (elegir kernel o editar la cmdline al
     arrancar; queda el menú de arranque del firmware) y el *random seed* de
     systemd-boot. Si el firmware pierde sus entradas (reset de la CMOS,
-    actualización de BIOS), el disco no arranca hasta recrear la entrada
-    desde el live (*Regenerar arranque*, §11): no hay `EFI/BOOT/BOOTX64.EFI`.
-    Tampoco hay UKI de reserva (fallback): si una UKI nueva no arranca, se
+    actualización de BIOS), el disco sigue arrancando por la ruta por defecto
+    (ver abajo) y la entrada se recrea desde el live (*Regenerar arranque*,
+    §11). No hay UKI de reserva (fallback): si una UKI nueva no arranca, se
     regenera o se arregla desde el live (§11). Se prefirió eso a tocar el
     sistema instalado.
   - Un kernel instalado más adelante tendría el preset de la plantilla
@@ -646,6 +658,34 @@ sigue el orden de §5. Lo que concreta o cambia respecto a lo anterior:
     y su entrada a mano. Secure Boot (firmar la UKI) queda para la Fase 5.
   - Sin probar en VM todavía (el usuario). La VM necesita NVRAM persistente
     (OVMF con *vars*) para conservar la entrada.
+  - **UKI en la ruta por defecto `EFI/BOOT/BOOTX64.EFI`** (2026-12-14, tras
+    la primera instalación en nativo, MSI MAG Z890 TOMAHAWK WIFI). La
+    entrada UEFI que creó el instalador (correcta: mismo GUID, inicio y
+    tamaño que la ESP) desapareció en el primer reinicio y el equipo arrancó
+    el siguiente cargador; la misma entrada, creada después desde el sistema
+    del equipo, arranca la UKI sin problema y se conserva. Causa no
+    aclarada. Los oficiales no dependen solo de la NVRAM: `bootctl install`
+    deja también `EFI/BOOT/BOOTX64.EFI`, y el firmware arranca esa ruta (y
+    crea él mismo una entrada «UEFI OS» para ella) aunque pierda las
+    suyas. Por eso la UKI se genera directamente ahí (un solo fichero, sin
+    copias: mkinitcpio la regenera en la misma ruta con cada actualización
+    que dispara su hook, `chwd` o el rescate) y se sigue creando la entrada.
+    Contrapartidas: en esa ruta solo cabe un kernel (hoy solo hay
+    `linux-cachyos`) y la ESP queda para este sistema (otro que instalara su
+    cargador ahí la sobrescribiría; aquí la ESP es propia).
+  - **Etiqueta de la entrada `CachyOS Prueba`** (2026-12-14, provisional,
+    para las pruebas): en el equipo de pruebas, el gestor de arranque de su
+    sistema (Limine) tiene una entrada permanente que arranca la entrada
+    UEFI **por su nombre** (`protocol: efi_boot_entry`, `entry: CachyOS
+    Prueba`), así que sirve para todas las instalaciones de prueba sin
+    depender de UUID, que cambian en cada una. Limine
+    (`common/protos/efi_boot_entry.c`, rama `trunk`) solo recorre las
+    entradas de `BootOrder`, en su orden; compara el nombre completo sin
+    distinguir mayúsculas (ASCII); no mira si la entrada está activa; con
+    varias, arranca la primera; con ninguna, se detiene con «Failed to find
+    boot entry». Al encontrarla fija `BootNext` y reinicia. Por eso el
+    instalador deja una sola entrada con esa etiqueta (comparada sin
+    mayúsculas) y siempre dentro de `BootOrder`.
 - **Entradas de systemd-boot escritas por el instalador** (2026-11-17, tras
   la prueba en VM; **sustituida** el 2026-11-22 por el arranque con UKI). Se auditó `sdboot-manage` de PKGBUILDS `master`
   (`systemd-boot-manager` **24**, que usa `/etc/kernel/cmdline` +
@@ -836,8 +876,10 @@ sistema instalado. En lugar de añadirlos, la ISO hace de medio de rescate.
   `default_uki`, ejecuta `mkinitcpio -P` en el chroot y recrea la entrada
   UEFI con `pixmatic_boot_entry` (la ESP por su `PARTN`). La función vive en
   `/usr/local/lib/pixmatic/boot.sh`, que también usa `pixmatic-install`: la
-  entrada sale siempre igual, y borra antes las `CachyOS` que apuntan a la
-  misma UKI (activas o no).
+  entrada sale siempre igual: conserva la que ya apunta a la misma ESP y
+  UKI y borra las demás con su etiqueta (§9). La UKI se toma del `default_uki` del preset
+  del sistema, así que también sirve para instalaciones anteriores al
+  2026-12-14 (UKI en `EFI/Linux/`).
 - **`shell`**: `arch-chroot /mnt /bin/bash`. Para lo que `boot` no arregla:
   un kernel nuevo que no arranca (downgrade desde la caché de pacman, en
   `@cache`), editar `/etc/kernel/cmdline` o los `HOOKS` y luego

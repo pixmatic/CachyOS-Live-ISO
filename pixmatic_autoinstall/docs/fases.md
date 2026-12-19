@@ -98,6 +98,19 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
 - [x] Arranque directo con UKI, sin systemd-boot (2026-11-22,
       decisiones §9): preset de mkinitcpio con `default_uki`, cmdline
       completa en `/etc/kernel/cmdline` y entrada UEFI con `efibootmgr`.
+- [x] Primera instalación en nativo (2026-12-14, 970 EVO Plus del equipo de
+      destino): instala bien y arranca. Corregidos dos fallos con `pipefail`
+      (liberar el disco y buscar entradas UEFI viejas). La entrada UEFI
+      desapareció en el primer reinicio: UKI movida a
+      `EFI/BOOT/BOOTX64.EFI` y entrada `CachyOS Prueba`, arrancable desde
+      Limine (decisiones §9).
+- [x] Instalación con la UKI en `EFI/BOOT/BOOTX64.EFI` (2026-12-19): una
+      sola entrada `CachyOS Prueba`, la anterior borrada, y arranca desde
+      Limine (`efi_boot_entry`: fija `BootNext` y reinicia; arrancar sin
+      reiniciar con `efi_chainload` necesitaría una etiqueta fija en la ESP
+      o conservar su PARTUUID, sin decidir).
+- [ ] Probar el arranque por la ruta por defecto sin entrada UEFI (menú de
+      arranque del firmware).
 - [x] Rescate desde el live (2026-11-22, decisiones §11):
       `pixmatic-rescue` y opciones del menú *Regenerar arranque* y *Consola
       en el sistema instalado*.

@@ -280,9 +280,11 @@ step "Partitioning ${disk}"
 # anterior, del rescate del menú o de un montaje manual. umount -l desengancha
 # el montaje al momento aunque esté ocupado; dmsetup remove --force retira el
 # dispositivo device-mapper aunque siga abierto (su E/S pasa a fallar). lsblk
-# lista padres antes que hijos: tac retira primero los de encima.
+# lista padres antes que hijos: tac retira primero los de encima. Filtros con
+# awk, no grep: grep sale con 1 si no queda ninguna línea (disco sin nada
+# montado) y, con pipefail, abortaría el instalador.
 umount -R -l "${mnt}" 2> /dev/null || true
-lsblk -lnpo MOUNTPOINTS "${disk}" | grep -v -e '^$' -e '^\[SWAP\]$' | sort -ru \
+lsblk -lnpo MOUNTPOINTS "${disk}" | awk '$0 != "" && $0 != "[SWAP]"' | sort -ru \
     | while IFS= read -r m; do umount -f -l "${m}" || true; done
 lsblk -lnpo NAME,FSTYPE "${disk}" | awk '$2 == "swap" { print $1 }' \
     | while read -r dev; do swapoff "${dev}" 2> /dev/null || true; done
@@ -290,6 +292,10 @@ lsblk -lno NAME,TYPE "${disk}" | tac | awk '$2 == "crypt" || $2 == "lvm" { print
     | while read -r dm; do dmsetup remove --force "${dm}" || true; done
 # El mapper de la raíz, por si quedó abierto sin estar ya ligado al disco
 cryptsetup close "${mapper}" 2> /dev/null || true
+
+# PARTUUID de las particiones que se van a borrar: tras reparticionar se
+# borran las entradas UEFI que apuntan a ellas (decisiones §9)
+mapfile -t old_partuuids < <(lsblk -lnpo PARTUUID "${disk}" | awk 'NF')
 
 # Borra firmas de las particiones viejas y del disco
 lsblk -lnpo NAME "${disk}" | tail -n +2 | xargs -r wipefs -af
@@ -350,6 +356,10 @@ sgdisk --zap-all "${disk}"
 sgdisk -n 1:0:+2G -t 1:C12A7328-F81F-11D2-BA4B-00A0C93EC93B \
        -n 2:0:0   -t 2:4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709 "${disk}"
 udevadm settle
+# Entradas UEFI del sistema sobrescrito (apuntan a particiones que ya no
+# existen), se llamen como se llamen. Aquí y no al final: si la instalación
+# falla, una vez borrado el disco ya no habría forma de reconocerlas.
+pixmatic_boot_remove_partuuids "${old_partuuids[@]}"
 mapfile -t parts < <(lsblk -lnpo NAME "${disk}" | tail -n +2)
 esp="${parts[0]}"
 root="${parts[1]}"
@@ -423,7 +433,10 @@ echo "rw rootflags=${opts} zswap.enabled=0 nowatchdog quiet${splash}" > "${mnt}/
 # de mkinitcpio solo crea el preset si no existe, así que la UKI sale en el
 # pacstrap, una sola vez. ALL_kver sigue en /boot: mkinitcpio lee de ahí la
 # versión del kernel (el hook copia el vmlinuz a la ESP, aunque no se use).
-mkdir -p "${mnt}"/{etc/mkinitcpio.d,boot/EFI/Linux}
+# La UKI va en la ruta de arranque por defecto (EFI/BOOT/BOOTX64.EFI,
+# ${pixmatic_uki} de boot.sh): el firmware la encuentra aunque pierda la
+# entrada UEFI, como el BOOTX64.EFI que deja bootctl install en los oficiales.
+mkdir -p "${mnt}"/{etc/mkinitcpio.d,boot/EFI/BOOT}
 cat > "${mnt}/etc/mkinitcpio.d/linux-cachyos.preset" <<'EOF'
 # mkinitcpio preset file for the 'linux-cachyos' package
 # pixmatic-install: UKI en la ESP, arrancada directamente por el firmware
@@ -432,7 +445,7 @@ ALL_kver="/boot/vmlinuz-linux-cachyos"
 
 PRESETS=('default')
 
-default_uki="/boot/EFI/Linux/cachyos-linux-cachyos.efi"
+default_uki="/boot/EFI/BOOT/BOOTX64.EFI"
 EOF
 
 # gpt-auto ya desbloquea la raíz (/dev/gpt-auto-root-luks -> mapper "root"),
@@ -677,8 +690,9 @@ step "Creating the UEFI boot entry"
 # regenerar). systemd-stub exporta LoaderDevicePartUUID, así que gpt-auto
 # sigue encontrando la ESP y la raíz. La entrada (sin argumentos) la crea
 # pixmatic_boot_entry de /usr/local/lib/pixmatic/boot.sh; la ESP es la
-# partición 1. Si el firmware la pierde, pixmatic-rescue la recrea desde el
-# live (menú: "Regenerar arranque").
+# partición 1. Si el firmware la pierde, el disco sigue arrancando por la
+# ruta por defecto (EFI/BOOT/BOOTX64.EFI) y pixmatic-rescue la recrea desde
+# el live (menú: "Regenerar arranque").
 [[ -s ${mnt}/boot/${pixmatic_uki} ]] || die "missing UKI in the ESP"
 pixmatic_boot_entry "${disk}" 1
 
@@ -688,7 +702,7 @@ step "Cleaning up"
 rm -rf "${mnt}"/var/cache/pacman/pkg/*
 pacnew="$(find "${mnt}/etc" -name '*.pacnew')"
 [[ -z ${pacnew} ]] || echo "WARNING: .pacnew files left in the target:"$'\n'"${pacnew}"
-echo "UKI:" && ls -l "${mnt}"/boot/EFI/Linux/
+echo "UKI:" && ls -l "${mnt}/boot/${pixmatic_uki}"
 echo "cmdline: $(< "${mnt}/etc/kernel/cmdline")"
 efibootmgr
 # DNS de systemd-resolved (con systemd-networkd, paso 6), tras el último
