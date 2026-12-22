@@ -4,14 +4,18 @@
 // /etc/pixmatic/settings.jsonc (permisos 600), para poder editarlo en el
 // live. pixmatic-install elimina al leerlo las líneas que empiezan por //
 // (se admiten espacios delante). Uso desde el live: el menú que se abre al
-// entrar en tty1 o por SSH (sudo pixmatic-menu) permite editarlo, elegir el
-// disco de una lista e instalar. El disco y qué hacer al terminar no se
-// configuran aquí: se eligen en el menú.
+// entrar en tty1 o por SSH (sudo pixmatic-menu) permite editarlo e
+// instalar. Qué hacer al terminar no se configura aquí: se elige en el menú.
+//
+// El disco no está aquí: va en /etc/pixmatic/pixmatic.env (PIXMATIC_DISK),
+// copia de pixmatic_autoinstall/.env, que no se versiona (lleva el número de
+// serie); ver pixmatic_autoinstall/.env.example.
 //
 // Solo hay claves para lo que es configurable. Lo demás lo fija el script
-// según pixmatic_autoinstall/docs/decisiones.md: particionado (ESP de 2 GiB +
-// LUKS2 + btrfs con subvolúmenes), linux-cachyos, UKI sin gestor de arranque, paquetes de
-// Calamares, grupos del usuario, shell fish, reloj en UTC, chwd...
+// según pixmatic_autoinstall/docs/decisiones.md: formateo del disco
+// preparado (ESP + btrfs con subvolúmenes dentro del LUKS2), linux-cachyos,
+// UKI sin gestor de arranque propio, paquetes de Calamares, grupos del usuario,
+// shell fish, reloj en UTC, chwd...
 //
 // Reglas de edición:
 //  - Todas las opciones presentes; las no usadas, comentadas en su sitio con
@@ -65,12 +69,6 @@
     //     "enabled": false,
     //     "packages": [],
     //     "theme": "tokyo-night"
-    // },
-
-    // NO IMPLEMENTADA (Fase 5). Cifrado: hoy LUKS2 con contraseña vacía.
-    // "luks": {
-    //     "tpm2": true,
-    //     "recovery_key": "show"
     // },
 
     // NO IMPLEMENTADA (Fase 6). Repositorios a restaurar.

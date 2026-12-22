@@ -111,6 +111,18 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       o conservar su PARTUUID, sin decidir).
 - [ ] Probar el arranque por la ruta por defecto sin entrada UEFI (menú de
       arranque del firmware).
+- [x] Disco preparado aparte (2026-12-22, decisiones §12): disco por id
+      en `PIXMATIC_DISK` de `pixmatic_autoinstall/.env` (no versionado); el
+      instalador comprueba el disco, desbloquea el LUKS2 con el PIN del TPM (o FIDO2, o clave de
+      recuperación), hace discard y formatea la ESP y el btrfs del LUKS;
+      sin particionar ni borrado NVMe; entrada UEFI justo detrás de rEFInd;
+      sin `crypttab` propio; rescate y menú sobre el mismo disco.
+- [ ] Probarlo en el 970 EVO Plus de pruebas (el usuario): construir con
+      `-P cli` y el `.env`; confirmación del menú, PIN del TPM, discard de las
+      dos particiones, entrada `CachyOS Prueba` detrás de `rEFInd` en
+      `BootOrder` (y conservada al reinstalar), arranque desde rEFInd con la
+      cmdline de la UKI (`/proc/cmdline`) y desde la entrada de emergencia,
+      rescate con el PIN.
 - [x] Rescate desde el live (2026-11-22, decisiones §11):
       `pixmatic-rescue` y opciones del menú *Regenerar arranque* y *Consola
       en el sistema instalado*.
@@ -164,30 +176,17 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
 
 ## Fase 5: TPM2 para el LUKS2 de la base
 
-El cifrado ya no es una fase aparte: el instalador hace `cryptsetup
-luksFormat` (LUKS2) al particionar y la raíz se desbloquea en el initrd por
-gpt-auto ([decisiones.md §4](decisiones.md#4-disco-cifrado-y-montajes)). El
-plan anterior (cifrar en sitio con `cryptsetup reencrypt` desde el
-`post_install` de `cachyos-installer`) queda descartado.
+**Sustituida el 2026-12-22** ([decisiones.md §12](decisiones.md#12-disco-preparado-aparte-2026-12-22)):
+el LUKS2 (con TPM2 + PIN sin PCRs, llaves FIDO2 y clave de recuperación,
+que solo se muestra) lo crea una sola vez un script externo que prepara el
+disco; el instalador lo desbloquea con el PIN y solo formatea su contenido.
+El plan anterior (clave vacía e inscripción del TPM en el primer arranque)
+queda descartado. Pendiente, en la primera instalación de prueba:
 
-- Esquema: formatear con **clave vacía** (keyfile de 0 bytes) para que el
-  primer arranque abra sin preguntar; en ese primer arranque, servicio
-  one-shot `systemd-cryptenroll --tpm2-device=auto --tpm2-pcrs=7
-  --unlock-key-file=<vacío>`, `--recovery-key` y `--wipe-slot=empty`; luego
-  se desactiva. Inscribir en el primer arranque (no desde el live) para que el
-  TPM selle el arranque real.
-- Con gpt-auto no hay línea de `crypttab` por defecto: las opciones
-  (`try-empty-password=yes`, `tpm2-device=auto`) irían en `rd.luks.options=`
-  de `/etc/kernel/cmdline` o en `/etc/crypttab.initramfs`. Resuelto en el
-  código: línea de `/etc/crypttab` con `x-initrd.attach` ([decisiones.md §9](decisiones.md#9-primera-versión-del-instalador-2026-11-16)).
-- Riesgos: hasta inscribir el TPM el disco se abre sin clave; añadir o quitar
-  keyslots no cambia la clave maestra (opcional: `cryptsetup reencrypt` en
-  caliente tras inscribir, para rotarla); cambios de firmware o de Secure Boot
-  alteran PCR 7 y obligan a usar la clave de recuperación.
-- [ ] Decidir qué hacer con la clave de recuperación (mostrarla, guardarla en
-      un fichero…).
-- [ ] Confirmar en VM con `swtpm` el manejo de la clave vacía (keyfile de
-      0 bytes, `try-empty-password`, `--wipe-slot=empty`).
+- [ ] Al arrancar, gpt-auto pide el PIN del TPM2 y abre la raíz; con un PIN
+      erróneo, acaba pidiendo la clave de recuperación.
+- [ ] TRIM en todas las capas (`lsblk --discard`, `dmsetup table root` con
+      `allow_discards`, `discard=async` en `findmnt -no OPTIONS /`).
 
 ## Fase 6: restauración de la configuración
 

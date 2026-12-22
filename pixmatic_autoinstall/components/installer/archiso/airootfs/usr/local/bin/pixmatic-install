@@ -9,13 +9,22 @@
 # las referencias "Cal §N" / "NCI §N" son los pasos de las auditorías de
 # docs/auditoria-calamares-base.md y docs/auditoria-new-cli-installer-base.md.
 #
-# Alcance de esta versión: sin escritorio, LUKS2 con contraseña vacía (se
-# abre sola al arrancar), con [chaotic-aur] y sin [omarchy], ufw sin activar.
+# Alcance de esta versión: sin escritorio, con [chaotic-aur] y sin [omarchy],
+# ufw sin activar.
 #
-# Uso: pixmatic-install <disco>    ¡BORRA EL DISCO sin preguntar!
-#   Lo ejecuta pixmatic-menu (el menú del live) con el disco elegido de su
-#   lista, tras confirmar el borrado; al terminar, el menú ofrece apagar,
-#   reiniciar o salir a la consola. La configuración es
+# Disco (decisiones §12): el de PIXMATIC_DISK en /etc/pixmatic/pixmatic.env
+# (copia de pixmatic_autoinstall/.env, fuera del repo), preparado
+# antes y una sola vez por un script externo (GPT con ESP y raíz LUKS2
+# desbloqueable con TPM2 + PIN, llaves FIDO2 o clave de recuperación). El
+# instalador no particiona ni toca la cabecera LUKS: comprueba que el disco
+# está preparado, pide el PIN del TPM para abrir el LUKS (la única
+# intervención) y formatea la ESP y el contenido del LUKS, con discard antes
+# de cada formateo.
+#
+# Uso: pixmatic-install    ¡FORMATEA LA ESP Y EL LUKS DEL DISCO sin preguntar!
+#   Lo ejecuta pixmatic-menu (el menú del live) tras confirmar el
+#   formateo; al terminar, el menú ofrece apagar, reiniciar o salir a la
+#   consola. La configuración es
 #   /etc/pixmatic/settings.jsonc, copia tal cual de
 #   pixmatic_autoinstall/components/installer/settings.jsonc (o del de un
 #   perfil), con sus comentarios, que describen las claves, para editarlo en
@@ -28,15 +37,15 @@
 set -Eeuo pipefail
 trap 'echo "ERROR: line ${LINENO}: ${BASH_COMMAND}" >&2' ERR
 
-# Entrada UEFI de la UKI, compartida con pixmatic-rescue
+# Entrada UEFI de la UKI y disco preparado, compartidos con pixmatic-rescue
 . /usr/local/lib/pixmatic/boot.sh
+. /usr/local/lib/pixmatic/disk.sh
 
 # --- Configuración ----------------------------------------------------------
 
-# Lo configurable sale de settings.jsonc; lo demás (particionado, kernel,
+# Lo configurable sale de settings.jsonc; lo demás (formateo, kernel,
 # bootloader, grupos, shell fish...) es fijo, según docs/decisiones.md.
-(( $# == 1 )) || { echo "Usage: pixmatic-install <disk>  (normally run from pixmatic-menu)" >&2; exit 1; }
-disk="$1"
+(( $# == 0 )) || { echo "Usage: pixmatic-install  (normally run from pixmatic-menu; the disk is PIXMATIC_DISK in /etc/pixmatic/pixmatic.env)" >&2; exit 1; }
 config="/etc/pixmatic/settings.jsonc"
 [[ -r ${config} ]] || { echo "ERROR: cannot read ${config}" >&2; exit 1; }
 # Solo se quitan líneas de comentario completas, para no tocar valores que
@@ -91,8 +100,14 @@ pkgs=(
     linux-firmware logrotate lsb-release lvm2 man-db man-pages mdadm chwd mkinitcpio
     netctl os-prober perl python s-nail sudo sysfsutils texinfo usbutils which
     xfsprogs
+    # Desbloqueo del LUKS en el initramfs (decisiones §12): systemd y
+    # sd-encrypt cargan estas bibliotecas con dlopen solo si están
+    # instaladas (no son dependencias de systemd ni de cryptsetup). tpm2-tss
+    # para el TPM2 (lo que usa gpt-auto al arrancar); libfido2 para las
+    # llaves FIDO2 (systemd-cryptenroll, crypttab)
+    tpm2-tss libfido2
     # NCI: snapper sin configurar; lo configura cachyos-snapper-support, si
-    # está a true en additional_packages (grupo "Snapper", paso 10);
+    # está a true en additional_packages (grupo "Snapper", paso 11);
     # sin btrfs-assistant (GUI Qt6; snapper y btrfs-progs bastan, decisiones §3)
     snapper
     # [chaotic-aur] (decisiones §6): llavero y mirrorlist en el sistema instalado
@@ -117,7 +132,7 @@ pkgs+=("${group_pkgs[@]}")
 
 # Botón "Install gaming packages" de cachyos-hello (gaming_packages,
 # decisiones §8), dentro del pacstrap único. Hello corre con los drivers de
-# chwd ya puestos; aquí chwd va después (paso 8), así que las dependencias
+# chwd ya puestos; aquí chwd va después (paso 9), así que las dependencias
 # virtuales de driver de Steam y umu se dan por instaladas: si no, pacman
 # las cumpliría con nvidia-390xx-utils. Lo demás sale igual que con Hello.
 assume=()
@@ -192,21 +207,58 @@ EOF
 # --- 0. Comprobaciones (antes de tocar nada) ----------------------------------
 
 [[ ${EUID} -eq 0 ]] || die "Run as root"
-[[ -b ${disk} && $(lsblk -dno TYPE "${disk}") == disk ]] || die "device ${disk} is not a disk"
 [[ -d /sys/firmware/efi ]] || die "UEFI only"
+# Disco: PIXMATIC_DISK de /etc/pixmatic/pixmatic.env (fuera del repo
+# público). Tiene que estar preparado (ESP + LUKS2 con TPM2 y
+# allow-discards): fija ${pixmatic_esp} y ${pixmatic_luks}
+disk="$(pixmatic_config_disk)"
+pixmatic_disk_check "${disk}"
+esp="${pixmatic_esp}"
+luks="${pixmatic_luks}"
 curl -sf --retry 5 --retry-all-errors --retry-delay 3 -o /dev/null https://cachyos.org \
     || die "No network connection"
 
 # Sin preguntas: las contraseñas se usan tal cual vienen en settings.jsonc
-# y no se pide confirmación antes de borrar el disco
-lsblk -o NAME,SIZE,TYPE,FSTYPE,MODEL "${disk}"
+# y no se pide confirmación antes de formatear (la pide el menú)
+lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,PARTTYPENAME "${disk}"
 
 # A partir de aquí, todo a pantalla y al log
 exec > >(tee -a "${log}") 2>&1
 work="$(mktemp -d /tmp/pixmatic-install.XXXXXX)"
 chmod 755 "${work}"   # pacman descarga como usuario alpm (DownloadUser)
 
-# --- 1. Live: hora, llaveros y mirrors (Cal §0 y §5, NCI §0) -----------------
+# --- 1. LUKS: liberar el disco y desbloquear (decisiones §12) ----------------
+
+step "Unlocking ${luks}"
+# Antes, libera el disco a la fuerza, sin esperar a que nada termine: lo que
+# quede en ${mnt} (con los montajes de arch-chroot) y cualquier montaje o
+# swap del disco, sus particiones o lo que haya encima (LUKS, LVM…), de una
+# ejecución anterior, del rescate del menú o de un montaje manual. umount -l
+# desengancha el montaje al momento aunque esté ocupado; dmsetup remove
+# --force retira el dispositivo device-mapper aunque siga abierto (su E/S pasa
+# a fallar). lsblk lista padres antes que hijos: tac retira primero los de
+# encima. Filtros con awk, no grep: grep sale con 1 si no queda ninguna línea
+# (disco sin nada montado) y, con pipefail, abortaría el instalador.
+umount -R -l "${mnt}" 2> /dev/null || true
+lsblk -lnpo MOUNTPOINTS "${disk}" | awk '$0 != "" && $0 != "[SWAP]"' | sort -ru \
+    | while IFS= read -r m; do umount -f -l "${m}" || true; done
+lsblk -lnpo NAME,FSTYPE "${disk}" | awk '$2 == "swap" { print $1 }' \
+    | while read -r dev; do swapoff "${dev}" 2> /dev/null || true; done
+lsblk -lno NAME,TYPE "${disk}" | tac | awk '$2 == "crypt" || $2 == "lvm" { print $1 }' \
+    | while read -r dm; do dmsetup remove --force "${dm}" || true; done
+# El mapper de la raíz, por si quedó abierto sin estar ya ligado al disco
+cryptsetup close "${mapper}" 2> /dev/null || true
+
+# Única intervención: TPM2 + PIN (si falla, llave FIDO2 o clave de
+# recuperación). Al principio, para que el resto vaya desatendido; abrir no
+# escribe nada en el disco. Las opciones persistentes de la cabecera
+# (allow-discards, sin workqueues) se aplican solas.
+pixmatic_luks_open "${luks}" "${mapper}"
+# Sin discard en el mapper no habría TRIM (ni el discard previo al formateo)
+[[ $(lsblk -dno DISC-MAX "/dev/mapper/${mapper}") != 0B ]] \
+    || die "/dev/mapper/${mapper} does not support discard"
+
+# --- 2. Live: hora, llaveros y mirrors (Cal §0 y §5, NCI §0) -----------------
 
 step "Preparing the live system"
 timedatectl set-ntp true
@@ -223,7 +275,7 @@ for key in "${chaotic_keys[@]}"; do
     pacman-key --lsign-key "${key}"
 done
 
-# --- 2. pacman.conf del target y validación de paquetes ----------------------
+# --- 3. pacman.conf del target y validación de paquetes ----------------------
 
 step "Generating pacman.conf"
 # pacman-more.conf de la ISO (SigLevel global, Cal §6) con los repos
@@ -255,7 +307,7 @@ echo "Optimized repos: ${repos[*]}"
 # Microcódigo según el fabricante de la CPU (Cal §7)
 if grep -q GenuineIntel /proc/cpuinfo; then pkgs+=(intel-ucode); else pkgs+=(amd-ucode); fi
 
-# Valida la lista entera contra los repos antes de borrar el disco
+# Valida la lista entera contra los repos antes de formatear
 # (decisiones §5): resuelve dependencias sin instalar nada.
 step "Validating package list"
 echo "Package groups: ${groups}"
@@ -271,113 +323,18 @@ fi
 resolved=" $(tr '\n' ' ' <<< "${resolved}") "
 installs() { [[ ${resolved} == *" $1 "* ]]; }
 
-# --- 3. Disco: GPT, ESP y LUKS2 (Cal §1, NCI §2, decisiones §4) ---------------
-
-step "Partitioning ${disk}"
-# Libera el disco a la fuerza, sin esperar a que nada termine: lo que quede
-# en ${mnt} (con los montajes de arch-chroot) y cualquier montaje o swap del
-# disco, sus particiones o lo que haya encima (LUKS, LVM…), de una ejecución
-# anterior, del rescate del menú o de un montaje manual. umount -l desengancha
-# el montaje al momento aunque esté ocupado; dmsetup remove --force retira el
-# dispositivo device-mapper aunque siga abierto (su E/S pasa a fallar). lsblk
-# lista padres antes que hijos: tac retira primero los de encima. Filtros con
-# awk, no grep: grep sale con 1 si no queda ninguna línea (disco sin nada
-# montado) y, con pipefail, abortaría el instalador.
-umount -R -l "${mnt}" 2> /dev/null || true
-lsblk -lnpo MOUNTPOINTS "${disk}" | awk '$0 != "" && $0 != "[SWAP]"' | sort -ru \
-    | while IFS= read -r m; do umount -f -l "${m}" || true; done
-lsblk -lnpo NAME,FSTYPE "${disk}" | awk '$2 == "swap" { print $1 }' \
-    | while read -r dev; do swapoff "${dev}" 2> /dev/null || true; done
-lsblk -lno NAME,TYPE "${disk}" | tac | awk '$2 == "crypt" || $2 == "lvm" { print $1 }' \
-    | while read -r dm; do dmsetup remove --force "${dm}" || true; done
-# El mapper de la raíz, por si quedó abierto sin estar ya ligado al disco
-cryptsetup close "${mapper}" 2> /dev/null || true
-
-# PARTUUID de las particiones que se van a borrar: tras reparticionar se
-# borran las entradas UEFI que apuntan a ellas (decisiones §9)
-mapfile -t old_partuuids < <(lsblk -lnpo PARTUUID "${disk}" | awk 'NF')
-
-# Borra firmas de las particiones viejas y del disco
-lsblk -lnpo NAME "${disk}" | tail -n +2 | xargs -r wipefs -af
-wipefs -af "${disk}"
-
-# Borrado seguro en NVMe (decisiones §9), en dos fases independientes:
-# 1. Sanitize con borrado criptográfico sobre la controladora, sin probar
-#    otro tipo de sanitize. --ause permite salir del modo de fallo si falla
-#    (si no, el SSD rechazaría la E/S hasta otro sanitize correcto). El
-#    estado se lee del log de sanitize cada segundo: 2 = en curso, 1 y 4 =
-#    correcto, 3 = fallido.
-# 2. Format NVM del namespace con sectores de 4096 B: criptográfico, si
-#    falla de datos de usuario y, si también falla, blkdiscard. nvme-cli
-#    ignora --block-size si el SSD formatea todos los namespaces a la vez
-#    (FNA bit 0): se muestra el tamaño de sector resultante. --force evita
-#    su espera de 10 s.
-# Otros discos: blkdiscard (en HDD no hace nada).
-if [[ ${disk} == /dev/nvme* ]]; then
-    udevadm settle
-    ctrl="/dev/$(basename "$(readlink -f "/sys/block/${disk#/dev/}/device")")"
-    if [[ -c ${ctrl} ]] && nvme sanitize "${ctrl}" --sanact=start-crypto-erase --ause; then
-        while sstat="$(nvme sanitize-log "${ctrl}" -o json \
-                | jq -r '.[].sstat.status | capture("^\\((?<n>[0-9]+)\\)").n')" \
-                && [[ ${sstat} == 2 ]]; do
-            sleep 1
-        done
-        case "${sstat}" in
-            1|4) echo "Sanitize (crypto erase) done" ;;
-            3)   echo "WARNING: sanitize (crypto erase) failed, exiting failure mode"
-                 nvme sanitize "${ctrl}" --sanact=exit-failure \
-                     || echo "WARNING: could not exit the sanitize failure mode" ;;
-            *)   echo "WARNING: unknown sanitize status '${sstat}'" ;;
-        esac
-    else
-        echo "WARNING: sanitize (crypto erase) not available on ${ctrl}"
-    fi
-
-    if nvme format "${disk}" --ses=2 --block-size=4096 --force; then
-        echo "Format (crypto erase) done"
-    elif echo "WARNING: format with crypto erase failed, trying a user data erase"
-         nvme format "${disk}" --ses=1 --block-size=4096 --force; then
-        echo "Format (user data erase) done"
-    else
-        echo "WARNING: format with user data erase failed, discarding blocks"
-        blkdiscard -f "${disk}" 2> /dev/null || true
-    fi
-    udevadm settle
-    echo "Logical sector size of ${disk}: $(blockdev --getss "${disk}") B"
-else
-    blkdiscard -f "${disk}" 2> /dev/null || true
-fi
-
-# Tipos GPT de la Discoverable Partitions Specification: ESP y raíz x86-64
-# (gpt-auto monta la ESP en /boot y desbloquea y monta la raíz sin fstab ni
-# root= en la cmdline). La ESP empieza en 1 MiB (alineación de sgdisk, como
-# NCI) y mide 2 GiB.
-sgdisk --zap-all "${disk}"
-sgdisk -n 1:0:+2G -t 1:C12A7328-F81F-11D2-BA4B-00A0C93EC93B \
-       -n 2:0:0   -t 2:4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709 "${disk}"
-udevadm settle
-# Entradas UEFI del sistema sobrescrito (apuntan a particiones que ya no
-# existen), se llamen como se llamen. Aquí y no al final: si la instalación
-# falla, una vez borrado el disco ya no habría forma de reconocerlas.
-pixmatic_boot_remove_partuuids "${old_partuuids[@]}"
-mapfile -t parts < <(lsblk -lnpo NAME "${disk}" | tail -n +2)
-esp="${parts[0]}"
-root="${parts[1]}"
+# --- 4. Formateo: ESP y btrfs en el LUKS (decisiones §4 y §12) --------------
+# Solo se formatea: la tabla de particiones y la cabecera LUKS no se tocan.
+# Antes de cada formateo, discard de toda la partición o volumen: el SSD
+# libera lo que había (TRIM; a través de dm-crypt gracias a allow-discards).
+# Sin "|| true": sin discard, el instalador se detiene.
 
 step "Formatting"
+wipefs -af "${esp}"
+blkdiscard -f "${esp}"
 mkfs.fat -F32 "${esp}"
-# LUKS2 con los valores por defecto de cryptsetup (argon2id) y contraseña
-# vacía: un keyfile de 0 bytes. Al arrancar la prueba try-empty-password
-# (ver /etc/crypttab en el paso 4). La Fase 5 la sustituirá por TPM2.
-keyfile="${work}/empty.key"
-: > "${keyfile}"
-cryptsetup -q luksFormat --type luks2 "${root}" "${keyfile}"
-# TRIM a través de dm-crypt (desviación, decisiones §4): --persistent guarda
-# allow-discards en la cabecera LUKS2 y libcryptsetup lo aplica en cada
-# apertura (initrd incluido, sin opciones en crypttab ni en la cmdline). Así
-# btrfs ve un dispositivo con discard y activa discard=async solo, ya en esta
-# instalación, y fstrim.timer no se salta la raíz.
-cryptsetup open --allow-discards --persistent --key-file "${keyfile}" "${root}" "${mapper}"
+wipefs -af "/dev/mapper/${mapper}"
+blkdiscard -f "/dev/mapper/${mapper}"
 mkfs.btrfs -f "/dev/mapper/${mapper}"
 
 # Subvolúmenes planos en el nivel superior. "@" queda como subvolumen por
@@ -401,7 +358,7 @@ chmod 0750 "${mnt}/root"   # como Calamares (Cal §3)
 mkdir -p "${mnt}/boot"
 mount -o fmask=0077,dmask=0077 "${esp}" "${mnt}/boot"
 
-# --- 4. Configuración previa al pacstrap (decisiones §5) ----------------------
+# --- 5. Configuración previa al pacstrap (decisiones §5) ----------------------
 # Solo ficheros sin dueño, o que pacman no pisa: así el initramfs que genera
 # el hook de mkinitcpio al final del pacstrap ya sale correcto, una sola vez.
 
@@ -448,16 +405,11 @@ PRESETS=('default')
 default_uki="/boot/EFI/BOOT/BOOTX64.EFI"
 EOF
 
-# gpt-auto ya desbloquea la raíz (/dev/gpt-auto-root-luks -> mapper "root"),
-# pero no admite opciones (ignora rd.luks.options=). Esta línea genera la
-# misma unidad systemd-cryptsetup@root.service con try-empty-password, y
-# prevalece sobre la de gpt-auto. sd-encrypt (mkinitcpio 42) copia al
-# initramfs las líneas de /etc/crypttab con x-initrd.attach (crypttab.initramfs
-# está obsoleto). Se escribe antes del pacstrap para que el initramfs se
-# genere una sola vez; el /etc/crypttab del paquete filesystem queda como
-# .pacnew y tras el pacstrap se recupera con esta línea al final.
-crypt_line="${mapper} /dev/gpt-auto-root-luks none try-empty-password=yes,x-initrd.attach"
-echo "${crypt_line}" > "${mnt}/etc/crypttab"
+# Sin /etc/crypttab propio (decisiones §12): gpt-auto desbloquea la raíz
+# (/dev/gpt-auto-root-luks -> mapper "root") con tpm2-device=auto, que pide
+# el PIN del TPM2 y, si falla, la frase (la clave de recuperación). Las
+# opciones persistentes de la cabecera (allow-discards, sin workqueues) se
+# aplican solas.
 
 # Plymouth como Calamares (Cal §18), si se instala: tema (cachyos con GPU
 # AMD; solo si su paquete se instala) y UseSimpledrm=1. Plymouth no lee
@@ -476,7 +428,7 @@ if installs plymouth; then
     } > "${mnt}/etc/plymouth/plymouthd.conf"
 fi
 
-# --- 5. pacstrap único (decisiones §5) ----------------------------------------
+# --- 6. pacstrap único (decisiones §5) ----------------------------------------
 
 step "Installing packages"
 # Paquetes descargados en la caché del target (se vacía al final). Llavero y
@@ -489,16 +441,12 @@ for attempt in 1 2 3; do
 done
 
 rm -f "${mnt}/etc/plymouth/plymouthd.conf.pacnew"
-if [[ -f ${mnt}/etc/crypttab.pacnew ]]; then
-    mv "${mnt}/etc/crypttab.pacnew" "${mnt}/etc/crypttab"
-    echo "${crypt_line}" >> "${mnt}/etc/crypttab"
-fi
 # pacman.conf y mirrorlists de CachyOS ordenados, sobre los de los paquetes
 # (después del pacstrap para que no salgan .pacnew; NCI §4)
 cp "${target_conf}" "${mnt}/etc/pacman.conf"
 cp /etc/pacman.d/cachyos*-mirrorlist "${mnt}/etc/pacman.d/"
 
-# --- 6. Ajustes del sistema (Cal §8-12, §24, §28, §30) ------------------------
+# --- 7. Ajustes del sistema (Cal §8-12, §24, §28, §30) ------------------------
 
 step "Configuring the system"
 # machine-id nuevo y enlace de dbus (gucc::machine_id::reset)
@@ -589,14 +537,14 @@ fi
 # instala, systemd-networkd con DHCP en toda Ethernet física, mediante el
 # ejemplo de systemd enlazado desde /etc (el método que indica su cabecera),
 # y systemd-resolved para el DNS. El enlace de /etc/resolv.conf se crea al
-# final (paso 10), para no interferir con el resolv.conf de arch-chroot.
+# final (paso 11), para no interferir con el resolv.conf de arch-chroot.
 if ! installs networkmanager; then
     ln -s /usr/lib/systemd/network/89-ethernet.network.example \
         "${mnt}/etc/systemd/network/89-ethernet.network"
     systemctl --root="${mnt}" enable systemd-networkd.service systemd-resolved.service
 fi
 
-# --- 7. Usuario (tras los paquetes: useradd -m copia el skel completo) --------
+# --- 8. Usuario (tras los paquetes: useradd -m copia el skel completo) --------
 
 step "Creating user ${username}"
 # Shell fish y grupos de Calamares (Cal §9, users.conf), incluido nopasswdlogin
@@ -638,9 +586,8 @@ fi
 # decisiones §7): getty@tty1 entra solo con el usuario (misma forma que el
 # autologin.conf de upstream para liveuser en el live) y, con Hyprland, el
 # login de fish en tty1 lanza start-hyprland (el Exec= de hyprland.desktop).
-# Sin "exec": al salir de Hyprland se queda la consola en tty1. Con la raíz
-# LUKS2 de contraseña vacía (paso 3) no hay ninguna autenticación hasta la
-# Fase 5.
+# Sin "exec": al salir de Hyprland se queda la consola en tty1. La
+# autenticación es el desbloqueo del LUKS2 al arrancar (PIN del TPM2).
 install -Dm644 /dev/stdin "${mnt}/etc/systemd/system/getty@tty1.service.d/autologin.conf" <<EOF
 [Service]
 ExecStart=
@@ -670,7 +617,7 @@ if (( ${#conns[@]} )) && [[ -d ${mnt}/etc/NetworkManager/system-connections ]]; 
         "${mnt}"/etc/NetworkManager/system-connections/*
 fi
 
-# --- 8. Drivers según el hardware (Cal §13, NCI §12) --------------------------
+# --- 9. Drivers según el hardware (Cal §13, NCI §12) --------------------------
 
 step "Running chwd"
 in_target chwd --autoconfigure
@@ -682,21 +629,25 @@ if [[ ${gaming_packages} == true ]] && ! in_target pacman -Dk; then
     echo "WARNING: chwd did not install a Vulkan driver for the gaming packages (see above)"
 fi
 
-# --- 9. Arranque: UKI en la ESP + entrada UEFI (decisiones §9) ---------------
+# --- 10. Arranque: UKI en la ESP + entrada UEFI (decisiones §9) --------------
 
 step "Creating the UEFI boot entry"
-# Sin gestor de arranque: el firmware carga la UKI (systemd-stub + kernel +
-# initramfs + cmdline), que generó mkinitcpio en el pacstrap (o chwd al
-# regenerar). systemd-stub exporta LoaderDevicePartUUID, así que gpt-auto
-# sigue encontrando la ESP y la raíz. La entrada (sin argumentos) la crea
-# pixmatic_boot_entry de /usr/local/lib/pixmatic/boot.sh; la ESP es la
-# partición 1. Si el firmware la pierde, el disco sigue arrancando por la
-# ruta por defecto (EFI/BOOT/BOOTX64.EFI) y pixmatic-rescue la recrea desde
-# el live (menú: "Regenerar arranque").
+# Sin gestor de arranque propio: rEFInd, independiente de este sistema, lo
+# arranca con su propia entrada (la UKI de la ESP); la entrada UEFI de la
+# UKI es la de emergencia, justo detrás de la de rEFInd en BootOrder
+# (decisiones §12). La UKI (systemd-stub + kernel + initramfs + cmdline) la
+# generó mkinitcpio en el pacstrap (o chwd al regenerar). systemd-stub
+# exporta LoaderDevicePartUUID, así que gpt-auto sigue encontrando la ESP y
+# la raíz. La entrada (sin argumentos) la crea pixmatic_boot_entry de
+# /usr/local/lib/pixmatic/boot.sh; la ESP es la partición 1. Al reinstalar,
+# la ESP conserva su PARTUUID y se conserva la entrada que ya existe. Si el
+# firmware la pierde, el disco sigue arrancando por la ruta por defecto
+# (EFI/BOOT/BOOTX64.EFI) y pixmatic-rescue la recrea desde el live (menú:
+# "Regenerar arranque").
 [[ -s ${mnt}/boot/${pixmatic_uki} ]] || die "missing UKI in the ESP"
 pixmatic_boot_entry "${disk}" 1
 
-# --- 10. Limpieza (decisiones §3: target sin restos) --------------------------
+# --- 11. Limpieza (decisiones §3: target sin restos) --------------------------
 
 step "Cleaning up"
 rm -rf "${mnt}"/var/cache/pacman/pkg/*
@@ -705,7 +656,7 @@ pacnew="$(find "${mnt}/etc" -name '*.pacnew')"
 echo "UKI:" && ls -l "${mnt}/boot/${pixmatic_uki}"
 echo "cmdline: $(< "${mnt}/etc/kernel/cmdline")"
 efibootmgr
-# DNS de systemd-resolved (con systemd-networkd, paso 6), tras el último
+# DNS de systemd-resolved (con systemd-networkd, paso 7), tras el último
 # arch-chroot normal
 if ! installs networkmanager; then
     ln -sf ../run/systemd/resolve/stub-resolv.conf "${mnt}/etc/resolv.conf"

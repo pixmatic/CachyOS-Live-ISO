@@ -44,16 +44,22 @@ perfil vacío produce la ISO oficial de escritorio. Detalle en
     un solo fichero; primera versión de pruebas, ver `docs/fases.md`).
   - `archiso/airootfs/usr/local/bin/pixmatic-menu` — menú del live
     (`dialog`) que se abre al entrar en tty1 o por SSH
-    (`etc/profile.d/pixmatic-menu.sh`): instalar eligiendo disco, editar
-    `settings.jsonc`, consola o apagar.
+    (`etc/profile.d/pixmatic-menu.sh`): instalar en el disco de
+    `/etc/pixmatic/pixmatic.env` (preparado aparte; solo formatea), editar
+    `settings.jsonc`, rescate, consola o apagar.
   - `archiso/airootfs/usr/local/bin/pixmatic-rescue` y
-    `archiso/airootfs/usr/local/lib/pixmatic/boot.sh` — rescate desde el live.
+    `archiso/airootfs/usr/local/lib/pixmatic/{boot,disk}.sh` — rescate
+    desde el live; funciones compartidas de la entrada UEFI y del disco
+    preparado (comprobación y desbloqueo del LUKS2).
   - `settings.jsonc` — configuración de `pixmatic-install`, comentada (todas
     sus opciones). `build.sh` lo valida y lo copia tal cual (con
     comentarios, para editarlo en el live; `pixmatic-install` quita las
     líneas `//` al leerlo) a la ISO como `/etc/pixmatic/settings.jsonc`
     (permisos 600).
   - `packages.add`, `profiledef.append.sh` — sus paquetes y permisos.
+- `.env` — datos locales del equipo (el disco de destino por id), ignorado
+  por git; `build.sh` lo copia a la ISO como `/etc/pixmatic/pixmatic.env`.
+  Formato en `.env.example`.
 - `profiles/*-local/` — perfiles privados (ignorados por git).
 - `docs/` — auditorías de los instaladores oficiales, comparaciones,
   decisiones y el protocolo de sincronización con upstream (índice en

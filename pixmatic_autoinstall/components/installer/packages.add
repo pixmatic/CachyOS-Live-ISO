@@ -8,13 +8,20 @@ chwd
 jq
 dialog
 
-# Discos y sistemas de ficheros: solo lo que usa el instalador propio (GPT con
-# sgdisk/sfdisk, ESP vfat, btrfs, LUKS2). e2fsprogs lo arrastra krb5 de todos
-# modos. nvme-cli: borrado seguro del disco antes de particionar
-# (nvme format --ses / nvme sanitize); blkdiscard (util-linux) para el resto.
+# Discos y sistemas de ficheros: lo que usa el instalador propio (ESP vfat,
+# btrfs, LUKS2; blkdiscard de util-linux) y lo que usa el script externo que
+# prepara el disco (decisiones §12), por si se ejecuta desde el live: GPT con
+# sgdisk y borrado criptográfico con nvme-cli. e2fsprogs lo arrastra krb5 de
+# todos modos.
 btrfs-progs
 cryptsetup
 dosfstools
 e2fsprogs
 gptfdisk
 nvme-cli
+
+# Desbloqueo del LUKS2 (TPM2 + PIN, llaves FIDO2): los tokens systemd-tpm2 y
+# systemd-fido2 de cryptsetup (plugins del paquete systemd) cargan estas
+# bibliotecas con dlopen, así que no llegan como dependencia de systemd
+tpm2-tss
+libfido2

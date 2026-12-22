@@ -5,17 +5,18 @@
 # sesiones SSH interactivas. A mano: "sudo pixmatic-menu".
 #
 # Opciones:
-#   - Iniciar instalación: elegir el disco de la lista (nombre, tamaño y
-#     modelo), confirmar el borrado y ejecutar "pixmatic-install <disco>". Al
-#     terminar bien: apagar, reiniciar o salir a la consola. Si falla, sale a
-#     la consola.
+#   - Iniciar instalación: comprobar que el disco (PIXMATIC_DISK de
+#     /etc/pixmatic/pixmatic.env) está preparado, confirmar el formateo de
+#     su ESP y su LUKS y ejecutar "pixmatic-install" (que pide el PIN del
+#     TPM). Al terminar bien: apagar, reiniciar o salir a la consola. Si
+#     falla, sale a la consola.
 #   - Editar configuración: nano sobre settings.jsonc; al cerrarlo se valida y
 #     se vuelve al menú.
-#   - Regenerar arranque: elegir un sistema instalado y ejecutar
-#     "pixmatic-rescue boot <disco>" (regenera la UKI y recrea la entrada
-#     UEFI). Para cuando el firmware pierde la entrada o la UKI no arranca.
-#   - Consola en el sistema instalado: "pixmatic-rescue shell <disco>", un
-#     shell en el chroot del sistema instalado; al salir se vuelve al menú.
+#   - Regenerar arranque: "pixmatic-rescue boot" sobre ese mismo disco
+#     (regenera la UKI y recrea la entrada UEFI). Para cuando el firmware
+#     pierde la entrada o la UKI no arranca.
+#   - Consola en el sistema instalado: "pixmatic-rescue shell", un shell en
+#     el chroot del sistema instalado; al salir se vuelve al menú.
 #   - Modo consola: sale del menú y deja el prompt.
 #   - Apagar equipo.
 
@@ -26,6 +27,9 @@ log="/var/log/pixmatic-install.log"
 lock="/run/pixmatic-install.lock"
 
 [[ ${EUID} -eq 0 ]] || { echo "ERROR: Run as root (sudo pixmatic-menu)" >&2; exit 1; }
+
+# Disco configurado y comprobación de que está preparado (decisiones §12)
+. /usr/local/lib/pixmatic/disk.sh
 
 # Ctrl+C corta el instalador (vuelve a su acción por defecto en los hijos) pero
 # no el menú
@@ -50,28 +54,22 @@ to_console() {
 # settings.jsonc sin las líneas de comentario, como lo lee pixmatic-install
 config_ok() { grep -Ev '^[[:space:]]*//' "${config}" 2> /dev/null | jq -e 'type == "object"' &> /dev/null; }
 
-# Disco del que arrancó el live (no se ofrece para instalar): el que tiene, él
-# o una de sus particiones, el UUID del sistema de ficheros de la ISO
-# (archisosearchuuid=). Sirve también con copytoram, que desmonta el medio.
-boot_disks() {
-    local uuid
-    uuid="$(grep -Po 'archisosearchuuid=\K\S+' /proc/cmdline)" || return 0
-    lsblk -Jlpo NAME,UUID,PKNAME \
-        | jq -r --arg u "${uuid}" '.blockdevices[] | select(.uuid == $u) | .pkname // .name'
-}
-
-# Discos para instalar: tipo disk, escribibles, con tamaño, sin zram ni el
-# medio de arranque. Una línea por disco: nombre, tamaño y modelo
-# (separados por tabuladores).
-list_disks() {
-    local skip
-    skip="$(boot_disks | jq -Rsc 'split("\n") | map(select(. != ""))')"
-    lsblk -Jdpo NAME,SIZE,TYPE,RO,MODEL | jq -r --argjson skip "${skip}" '
-        .blockdevices[]
-        | select(.type == "disk" and (.ro | not) and .size != "0B"
-                 and (.name | startswith("/dev/zram") | not)
-                 and (.name | IN($skip[]) | not))
-        | [.name, .size, (.model // "")] | @tsv'
+# Disco de pixmatic.env, comprobado (preparado con ESP y LUKS2). Si no
+# vale, muestra el motivo y devuelve 1. Lo deja en ${disk}.
+checked_disk() {  # <título>
+    local err
+    if ! config_ok; then
+        dlg --title "Configuración no válida" --msgbox \
+            "${config} no es un objeto JSON una vez quitadas las líneas que empiezan por //.\n\nCorrígelo con \"Editar configuración\"." 10 70
+        return 1
+    fi
+    if ! disk="$(pixmatic_config_disk 2>&1)" \
+            || ! err="$(pixmatic_disk_check "${disk}" 2>&1)"; then
+        [[ -n ${err:-} ]] || err="${disk}"
+        dlg --title "$1: disco no válido" --cr-wrap --no-collapse --msgbox \
+            "No se puede usar el disco de ${pixmatic_env} (PIXMATIC_DISK):\n\n${err}\n\nPara cambiarlo: \"Modo consola\" y nano ${pixmatic_env}." 0 0
+        return 1
+    fi
 }
 
 edit_config() {
@@ -102,29 +100,16 @@ take_lock() {
     return 1
 }
 
-# Rescate de un sistema instalado (pixmatic-rescue boot|shell): elegir el
-# disco entre los que tienen un sistema instalado y ejecutarlo. Al terminar
-# (bien o mal) se vuelve al menú.
+# Rescate del sistema instalado en el disco de pixmatic.env
+# (pixmatic-rescue boot|shell). Al terminar (bien o mal) se vuelve al menú.
 rescue() {  # boot | shell
-    local action="$1" disks=() items=() line name size model dev title rc
-    mapfile -t disks < <(pixmatic-rescue list)
-    if (( ${#disks[@]} == 0 )); then
-        dlg --title "Sin sistemas instalados" --msgbox \
-            "No se ha encontrado ningún disco con un sistema instalado (ESP y raíz x86-64)." 8 60
-        return
-    fi
-    for line in "${disks[@]}"; do
-        IFS=$'\t' read -r name size model <<< "${line}"
-        items+=("${name}" "$(printf '%8s  %s' "${size}" "${model}")")
-    done
+    local action="$1" title rc disk
     [[ ${action} == boot ]] && title="Regenerar arranque" || title="Consola en el sistema instalado"
-    dev="$(dlg --stdout --title "${title}" \
-               --ok-label "Seleccionar" --cancel-label "Volver" \
-               --menu "Elige el disco del sistema instalado:" 15 70 8 "${items[@]}")" || return
+    checked_disk "${title}" || return
 
     take_lock || return
     clear
-    pixmatic-rescue "${action}" "${dev}"
+    pixmatic-rescue "${action}"
     rc=$?
     exec 9>&-
     (( rc == 0 )) || printf '\n*** pixmatic-rescue ha FALLADO (código %s); el error está arriba.\n' "${rc}"
@@ -132,53 +117,39 @@ rescue() {  # boot | shell
 }
 
 start_install() {
-    local disks=() items=() line name size model dev choice
-    if ! config_ok; then
-        dlg --title "Configuración no válida" --msgbox \
-            "${config} no es un objeto JSON una vez quitadas las líneas que empiezan por //.\n\nCorrígelo con \"Editar configuración\"." 10 70
-        return
-    fi
+    local disk choice parts
+    checked_disk "Instalación" || return
 
-    mapfile -t disks < <(list_disks)
-    if (( ${#disks[@]} == 0 )); then
-        dlg --title "Sin discos" --msgbox "No se ha encontrado ningún disco donde instalar." 7 60
-        return
-    fi
-    for line in "${disks[@]}"; do
-        IFS=$'\t' read -r name size model <<< "${line}"
-        items+=("${name}" "$(printf '%8s  %s' "${size}" "${model}")")
-    done
+    # Particiones del disco (y lo que haya dentro, p. ej. el LUKS abierto),
+    # con su tipo GPT. Árbol en ASCII (-i) para la consola; se quita la fila
+    # del propio disco.
+    parts="$(lsblk -i -o NAME,SIZE,FSTYPE,LABEL,PARTTYPENAME "${disk}" | sed '2d')"
 
-    dev="$(dlg --stdout --title "Disco de destino" \
-               --ok-label "Seleccionar" --cancel-label "Volver" \
-               --menu "Elige el disco donde instalar CachyOS:" 15 70 8 "${items[@]}")" || return
+    dlg --title "Confirmar formateo" --defaultno --cr-wrap --no-collapse \
+        --yes-label "Formatear e instalar" --no-label "Cancelar" --yesno \
+"Se FORMATEARÁN, con todos sus datos:
 
-    # Particiones del disco (y lo que haya dentro, p. ej. un LUKS abierto),
-    # con su tipo GPT para reconocerlas (EFI System, Microsoft basic data...).
-    # Árbol en ASCII (-i) para la consola; se quita la fila del propio disco.
-    local parts
-    if lsblk -nro TYPE "${dev}" | grep -qx part; then
-        parts="$(lsblk -i -o NAME,SIZE,FSTYPE,LABEL,PARTTYPENAME "${dev}" | sed '2d')"
-    else
-        parts="(sin particiones)"
-    fi
+  - la ESP (partición 1) y
+  - el contenido del volumen LUKS2 (partición 2)
 
-    dlg --title "Confirmar borrado" --defaultno --cr-wrap --no-collapse \
-        --yes-label "Borrar e instalar" --no-label "Cancelar" --yesno \
-"Se BORRARÁN TODOS LOS DATOS de:
+del disco:
 
-  ${dev}  $(lsblk -dno SIZE,MODEL "${dev}" | sed "s/^ *//")
+  ${disk}
+  $(readlink -f "${disk}")  $(lsblk -dno SIZE,MODEL "${disk}" | sed "s/^ *//")
 
-Particiones actuales:
+La tabla de particiones y la cabecera LUKS no se tocan.
 
 ${parts}
+
+Al empezar se pedirá el PIN del TPM (o una llave FIDO2, o la clave de
+recuperación) para abrir el LUKS; el resto es automático.
 
 ¿Continuar con la instalación?" 0 0 || return
 
     take_lock || return
 
     clear
-    if ! pixmatic-install "${dev}"; then
+    if ! pixmatic-install; then
         # El error ya está en pantalla (y en el log); se sale a la consola
         # con lo montado en /mnt, para depurar
         printf '\n*** La instalación ha FALLADO. Log completo: %s\n' "${log}"

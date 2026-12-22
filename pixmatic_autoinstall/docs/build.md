@@ -73,6 +73,12 @@ Notas:
 - **Perfiles privados**: los directorios `profiles/*-local/` están en
   `pixmatic_autoinstall/.gitignore`, p. ej. para un perfil con contraseñas
   reales en `settings.jsonc`. No se versionan: hay que guardarlos aparte.
+- **Datos locales** (2026-12-22, decisiones §12): `pixmatic_autoinstall/.env`
+  (ignorado por git; formato en `.env.example`) lleva lo propio del equipo
+  que no debe ir al repo público, hoy el disco de destino
+  (`PIXMATIC_DISK`). `build.sh` lo copia a la ISO como
+  `/etc/pixmatic/pixmatic.env` (600, en `/etc/pixmatic` 700). Sin él la ISO
+  se construye igual, con un aviso, pero el instalador no tiene disco.
 - `-p` no se acepta en `build.sh` (lo fija él); el resto de opciones se
   reenvían a `buildiso.sh`.
 

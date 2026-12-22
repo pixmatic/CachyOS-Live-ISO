@@ -14,7 +14,9 @@
 #      packages.remove y packages.add de todas las capas
 #   4. añade los profiledef.append.sh de las capas al final de profiledef.sh
 #   5. valida el settings.jsonc de la última capa que lo tenga y lo copia tal
-#      cual, con comentarios, a /etc/pixmatic/settings.jsonc
+#      cual, con comentarios, a /etc/pixmatic/settings.jsonc, y copia el
+#      pixmatic_autoinstall/.env local (no versionado) a
+#      /etc/pixmatic/pixmatic.env
 #   6. hace que la copia de util-iso.sh cargue gen_iso_fn.sh (nombre fijo),
 #      trap_exit.sh (no avisa de error al terminar bien; PR #122 de upstream)
 #      y, si una capa lo trae, su prepare_profile.sh
@@ -258,6 +260,19 @@ if [[ -n "${settings_file}" ]]; then
     grep -Ev '^[[:space:]]*//' "${settings_file}" | jq -e 'type == "object"' > /dev/null \
         || die "%s is not a JSON object once // lines are removed" "${settings_file}"
     install -Dm600 "${settings_file}" "${tree_dir}/archiso/airootfs/etc/pixmatic/settings.jsonc"
+fi
+
+# 5b. Datos locales del equipo, fuera del repo (público): pixmatic_autoinstall/.env
+# (ignorado por git; formato en .env.example) va a /etc/pixmatic/pixmatic.env
+# (/etc/pixmatic es 700, profiledef.append.sh del instalador). Sin él, la
+# ISO se construye igual, pero el instalador no tiene disco de destino.
+if [[ -f "${pix_dir}/.env" ]]; then
+    grep -qE '^[[:space:]]*PIXMATIC_DISK=' "${pix_dir}/.env" \
+        || die "%s has no PIXMATIC_DISK=" "${pix_dir}/.env"
+    msg2 "Installing .env as /etc/pixmatic/pixmatic.env"
+    install -Dm600 "${pix_dir}/.env" "${tree_dir}/archiso/airootfs/etc/pixmatic/pixmatic.env"
+else
+    warning "No %s: the ISO will have no target disk (see .env.example)" "${pix_dir}/.env"
 fi
 
 # Los paquetes x86-64-v3 (repos $arch_v3 en el pacman.conf de build) ejecutan

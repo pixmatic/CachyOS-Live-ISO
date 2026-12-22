@@ -143,6 +143,9 @@ Cierran los puntos de decisión de
 
 ## 4. Disco, cifrado y montajes
 
+> Desde el 2026-12-22 el disco (GPT y LUKS2) se prepara aparte y el
+> instalador solo formatea: ver §12, que prevalece sobre lo que sigue.
+
 - **LUKS2 al particionar** (`cryptsetup luksFormat`); la raíz se desbloquea en
   el initrd por gpt-auto (`gpt-auto-root-luks` → `/dev/mapper/root`,
   initramfs con systemd y `sd-encrypt`). El TPM2 es la Fase 5.
@@ -525,7 +528,7 @@ añade estos repos.
     --print-number --description 'Fresh CachyOS Installation' --userdata
     'important=yes'`, y guarda el número en
     `/etc/cachyos/installation-snapshot`. Desviación de orden: va tras crear
-    el enlace de `/etc/resolv.conf` (paso 10), con `arch-chroot -r`
+    el enlace de `/etc/resolv.conf` (paso 11), con `arch-chroot -r`
     (arch-install-scripts ≥ 32: no monta encima el `resolv.conf` del live),
     para que la instantánea lo incluya. Snapper y no Timeshift: Timeshift
     restaura renombrando subvolúmenes, y la raíz se monta como subvolumen
@@ -558,6 +561,11 @@ añade estos repos.
 - **Shell fija: fish** (2026-11-16).
 
 ## 9. Primera versión del instalador (2026-11-16)
+
+> Desde el 2026-12-22 (§12) ya no hay LUKS2 con contraseña vacía, línea de
+> `crypttab`, borrado del disco, particionado ni limpieza de entradas por
+> PARTUUID; la entrada UEFI va detrás de rEFInd. Lo de abajo queda como
+> historia de esas partes.
 
 `archiso/airootfs/usr/local/bin/pixmatic-install`: un solo script bash que
 sigue el orden de §5. Lo que concreta o cambia respecto a lo anterior:
@@ -806,6 +814,10 @@ sigue el orden de §5. Lo que concreta o cambia respecto a lo anterior:
 
 ## 10. Menú del live (2026-11-17)
 
+> Desde el 2026-12-22 (§12) el disco no se elige: es `PIXMATIC_DISK` de
+> `/etc/pixmatic/pixmatic.env`, y la confirmación es de formateo, no de
+> borrado.
+
 Sustituye al «servicio que lance la instalación al arrancar» de la Fase 4:
 la ISO no instala sola, abre un menú y la salvaguarda contra borrados
 accidentales es elegir el disco y confirmar el borrado.
@@ -856,6 +868,9 @@ accidentales es elegir el disco y confirmar el borrado.
 
 ## 11. Rescate desde el live (2026-11-22)
 
+> Desde el 2026-12-22 (§12) el rescate usa el disco de `PIXMATIC_DISK` (sin `list`)
+> y desbloquea con TPM2 + PIN, FIDO2 o clave de recuperación.
+
 Con el arranque directo con UKI (§9) no hay menú ni UKI de reserva en el
 sistema instalado. En lugar de añadirlos, la ISO hace de medio de rescate.
 
@@ -890,3 +905,96 @@ sistema instalado. En lugar de añadirlos, la ISO hace de medio de rescate.
   el mismo cerrojo que la instalación (las dos usan `/mnt`).
 - Textos de `pixmatic-rescue` en inglés, como el instalador.
 - Sin probar en VM todavía (el usuario).
+
+## 12. Disco preparado aparte (2026-12-22)
+
+Decisión del usuario: **el particionado y el volumen LUKS2 se separan de la
+instalación**. Sustituye lo que digan §4, §9, §10 y §11 sobre particionar,
+borrar el disco, LUKS2 con contraseña vacía, elegir el disco en el menú y
+la limpieza de entradas UEFI por PARTUUID, y deja sin objeto la Fase 5 tal
+como estaba planteada.
+
+- **Preparación, una sola vez y fuera de este repo**: un script externo
+  (proyecto `refind_boot` del usuario, `cachyos-disk-setup.sh`) hace el
+  borrado criptográfico del SSD, la GPT (p1 ESP de 1 GiB, tipo `EF00`;
+  p2 el resto, tipo `8304` «Linux root (x86-64)», alineada a 1 MiB) y el
+  LUKS2 de p2: sector de 4096 B, etiqueta `cachyos-luks`, en la cabecera
+  `allow-discards` y sin workqueues de dm-crypt (persistentes), y como
+  métodos de desbloqueo **TPM2 + PIN sin PCRs**, llaves **FIDO2**
+  (YubiKeys) y **clave de recuperación** (solo se muestra; ninguna frase).
+  Ese script se trabaja en su propio proyecto, no aquí.
+- **Reinstalar solo formatea**: el instalador no particiona ni toca la
+  cabecera LUKS. Se conservan los PARTUUID (ESP y raíz) y el UUID del LUKS,
+  así que la entrada de rEFInd y la entrada UEFI siguen valiendo entre
+  reinstalaciones.
+- **Disco de destino**: `PIXMATIC_DISK` de `pixmatic_autoinstall/.env`,
+  una ruta `/dev/disk/by-id/…` del disco entero (nunca `/dev/nvmeXnY`). El
+  fichero no se versiona (el repo es público y la ruta lleva el número de
+  serie; formato en `.env.example`); `build.sh` lo copia a la ISO como
+  `/etc/pixmatic/pixmatic.env`, que el instalador, el rescate y el menú
+  leen sin ejecutarlo (`pixmatic_config_disk`). No va en `settings.jsonc`
+  para no tener que mantener una copia privada entera de ese fichero. El
+  menú ya no ofrece una lista de discos. Destino definitivo: Crucial T710
+  2 TB; pruebas (2026-12-22): un 970 EVO Plus.
+- **Comprobación antes de tocar nada** (`pixmatic_disk_check`, en
+  `/usr/local/lib/pixmatic/disk.sh`, compartida por instalador, rescate y
+  menú): ruta by-id; `-part1` con el tipo de ESP y `-part2` con el de raíz
+  x86-64 (leídos con `blkid -p`, no de la caché de udev); LUKS2 con la
+  etiqueta `cachyos-luks`, un token `systemd-tpm2` y el indicador
+  `allow-discards`. Si algo falla, se detiene y remite al script de
+  preparación.
+- **Desbloqueo con intervención del usuario** (`pixmatic_luks_open`), al
+  principio, antes de preparar el live y validar paquetes, para que el
+  resto vaya desatendido (abrir no escribe nada): `cryptsetup open
+  --token-only --token-type systemd-tpm2` (pide el PIN); si falla, lo mismo
+  con `systemd-fido2` (PIN y toque; una llave conectada); si falla,
+  `cryptsetup open` sin preferencia de token, que pide la frase: la clave
+  de recuperación. Cada tipo de token se prueba aparte para que el PIN del
+  TPM no se envíe a una YubiKey (gastaría sus intentos). Después se
+  comprueba que `/dev/mapper/root` anuncia discard.
+- **Discard antes de cada formateo** (pedido por el usuario): `wipefs -a` +
+  `blkdiscard -f` de la ESP y luego `mkfs.fat -F32`; `wipefs -a` +
+  `blkdiscard -f` de `/dev/mapper/root` (llega al SSD por
+  `allow-discards`) y luego `mkfs.btrfs` (que además hace su propio
+  discard). Si un discard falla, el instalador se detiene.
+- **Sin `/etc/crypttab` propio**: la línea con `try-empty-password` solo
+  existía por la contraseña vacía. `systemd-gpt-auto-generator` desbloquea
+  la raíz con `tpm2-device=auto` (cadena comprobada en su binario, systemd
+  262): pide el PIN del TPM2 y, si falla, la frase (clave de
+  recuperación). Las YubiKeys **no** se prueban al arrancar:
+  `systemd-cryptsetup` trata `fido2-device=` y `tpm2-device=` como
+  alternativas, y una línea sin opciones (todos los tokens con un único PIN)
+  enviaría el PIN del TPM a las llaves. Las opciones persistentes de la
+  cabecera se aplican solas. Pendiente de probar en la primera instalación.
+- **Paquetes `tpm2-tss` y `libfido2`** en el `pacstrap` y en el live
+  (`packages.add`): systemd, sd-encrypt y los plugins de token de
+  cryptsetup los cargan con `dlopen` y no son dependencias de `systemd` ni
+  de `cryptsetup`. Sin `tpm2-tss` en el sistema, el initramfs no podría
+  usar el TPM2.
+- **Arranque**: sigue igual (UKI en `EFI/BOOT/BOOTX64.EFI` y entrada UEFI
+  sin argumentos, §9), pero el arranque normal lo hace **rEFInd**,
+  independiente de este sistema, con su propia entrada para él (en
+  `refind_boot`, por el PARTUUID de la ESP, que no cambia). La entrada UEFI
+  de la UKI es la **de emergencia**: `pixmatic_boot_order` la deja **justo
+  detrás de la entrada `rEFInd`** de `BootOrder` (etiqueta comparada sin
+  mayúsculas); si no hay ninguna, la pone la primera para que el equipo
+  arranque, y avisa. Vale también al conservar una entrada existente
+  (reinstalación o rescate). La etiqueta sigue siendo `CachyOS Prueba`
+  (provisional, decisión del usuario). Con `scanfor manual,firmware`,
+  rEFInd la mostraría como entrada de firmware duplicada si no la oculta
+  con `dont_scan_firmware`; eso lo lleva el proyecto `refind_boot`, no este
+  repo.
+  Se elimina `pixmatic_boot_remove_partuuids` (las particiones ya no
+  cambian). Riesgo por comprobar: si rEFInd pasara argumentos a la UKI,
+  systemd-stub (sin Secure Boot) sustituiría con ellos la cmdline
+  embebida; verificar `/proc/cmdline` arrancando desde rEFInd.
+- **Rescate** (§11): `pixmatic-rescue boot|shell` sin disco (el de
+  `PIXMATIC_DISK`), con la misma comprobación y el mismo desbloqueo; se quita
+  `pixmatic-rescue list`. El menú ejecuta el rescate sin elegir disco.
+- **Menú** (§10): *Iniciar instalación* comprueba el disco, muestra su
+  ruta by-id, el dispositivo real, tamaño, modelo y particiones, y pide
+  **una confirmación** («Formatear e instalar», «Cancelar» por defecto)
+  antes de `pixmatic-install` (sin argumentos).
+- Se eliminan del instalador el borrado seguro NVMe (sanitize + format,
+  §9), `sgdisk`, `luksFormat` y el keyfile vacío. `nvme-cli` y `gptfdisk`
+  se quedan en el live por si el script de preparación se ejecuta desde él.
