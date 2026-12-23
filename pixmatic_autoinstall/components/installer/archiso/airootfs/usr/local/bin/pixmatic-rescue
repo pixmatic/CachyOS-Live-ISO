@@ -1,27 +1,27 @@
 #!/bin/bash
 #
 # pixmatic-rescue: rescate, desde el live, de un sistema instalado con
-# pixmatic-install (decisiones §11). Lo lanza pixmatic-menu ("Regenerar
-# arranque" y "Consola en el sistema instalado").
+# pixmatic-install (decisiones §11). Lo lanza pixmatic-menu ("Restablecer
+# PIN del TPM" y "Consola en el sistema instalado").
 #
 # Uso:
-#   pixmatic-rescue boot    regenera la UKI (mkinitcpio -P en el chroot) y
-#                           recrea la entrada UEFI
+#   pixmatic-rescue tpm     inscribe de nuevo el TPM2 (con un PIN nuevo) en
+#                           el LUKS2, desbloqueándolo con una llave FIDO2, y
+#                           borra el slot TPM2 anterior (decisiones §13)
 #   pixmatic-rescue shell   shell en el chroot del sistema instalado
 #
 # El disco es el de PIXMATIC_DISK en /etc/pixmatic/pixmatic.env, el
 # mismo que usa pixmatic-install (decisiones §12), y tiene que estar
-# preparado (ESP y raíz LUKS2). boot y shell montan el sistema como arranca:
-# la raíz LUKS2 (TPM2 + PIN; si falla, llave FIDO2 o clave de recuperación),
-# su subvolumen por defecto en /mnt, los subvolúmenes de sus unidades .mount
-# y la ESP en /mnt/boot. Al terminar, bien o mal, lo desmonta todo y cierra
-# el LUKS.
+# preparado (ESP y raíz LUKS2). shell monta el sistema como arranca: la raíz
+# LUKS2 (TPM2 + PIN; si falla, llave FIDO2 o clave de recuperación), su
+# subvolumen por defecto en /mnt, los subvolúmenes de sus unidades .mount y
+# la ESP en /mnt/boot. Al terminar, bien o mal, lo desmonta todo y cierra el
+# LUKS. tpm no abre ni monta nada.
 
 set -Eeuo pipefail
 trap 'echo "ERROR: line ${LINENO}: ${BASH_COMMAND}" >&2' ERR
 
-# Entrada UEFI de la UKI y disco preparado, compartidos con pixmatic-install
-. /usr/local/lib/pixmatic/boot.sh
+# Disco preparado, compartido con pixmatic-install
 . /usr/local/lib/pixmatic/disk.sh
 
 mnt="/mnt"
@@ -29,7 +29,7 @@ mapper="pixmatic-rescue"   # distinto del "root" que usa pixmatic-install
 
 step() { printf '\n==> %s\n' "$*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
-usage() { echo "Usage: pixmatic-rescue boot | shell" >&2; exit 1; }
+usage() { echo "Usage: pixmatic-rescue tpm | shell" >&2; exit 1; }
 
 # Desmonta y cierra solo lo que haya abierto este script
 esp=""
@@ -84,27 +84,38 @@ mount_installed() {  # <disco>
     findmnt -R -o TARGET,SOURCE,OPTIONS "${mnt}"
 }
 
-regenerate_boot() {  # <disco>
-    local disk="$1" preset uki
-    mount_installed "${disk}"
-    preset="${mnt}/etc/mkinitcpio.d/linux-cachyos.preset"
-    # La UKI, relativa a la ESP, sale del preset del sistema: las
-    # instalaciones anteriores al 2026-12-14 la tienen en EFI/Linux/
-    uki="$(sed -nE 's|^default_uki="?/boot/([^"]+)"?$|\1|p' "${preset}" 2> /dev/null)"
-    [[ -n ${uki} ]] \
-        || die "${preset#"${mnt}"} has no default_uki in /boot: not a system that boots from a UKI"
+# Nuevo slot TPM2 + PIN cuando el anterior ya no vale (TPM restablecido o
+# cambiado: el secreto sellado no se puede recuperar). Mismos parámetros que
+# el script de preparación: sin PCRs (y sin política firmada ni pcrlock,
+# aunque el live tuviera sus ficheros). systemd-cryptenroll desbloquea con la
+# llave FIDO2, inscribe el TPM2 y solo si lo consigue borra los slots TPM2
+# anteriores (nunca el nuevo): si algo falla, la cabecera queda como estaba.
+reset_tpm() {  # <disco>
+    local disk="$1" luks
+    # Sin exigir token TPM2: así también sirve si ya no queda ninguno
+    pixmatic_disk_check "${disk}" tpm2-optional
+    luks="${pixmatic_luks}"
+    cryptsetup luksDump --dump-json-metadata "${luks}" \
+        | jq -e '[.tokens[].type] | index("systemd-fido2")' > /dev/null \
+        || die "${luks}: no FIDO2 key enrolled in the LUKS2 header"
+    systemd-analyze has-tpm2 > /dev/null || die "no usable TPM2 (systemd-analyze has-tpm2)"
 
-    step "Regenerating the UKI"
-    arch-chroot "${mnt}" mkinitcpio -P
-    [[ -s ${mnt}/boot/${uki} ]] || die "missing UKI in the ESP"
-    ls -l "${mnt}/boot/${uki}"
-    echo "cmdline: $(< "${mnt}/etc/kernel/cmdline")"
+    step "Current key slots of ${luks}"
+    systemd-cryptenroll "${luks}"
 
-    step "Creating the UEFI boot entry"
-    pixmatic_boot_entry "${disk}" "$(lsblk -dno PARTN "${esp}")" "${uki}"
-    efibootmgr
+    step "Enrolling the TPM2 with a new PIN and wiping the old TPM2 slot"
+    echo "Connect ONE FIDO2 key: enter its PIN and touch it; then choose the new TPM2 PIN"
+    systemd-cryptenroll --unlock-fido2-device=auto \
+        --tpm2-device=auto --tpm2-with-pin=yes --tpm2-pcrs= \
+        --tpm2-public-key= --tpm2-pcrlock= \
+        --wipe-slot=tpm2 "${luks}"
 
-    step "Boot regenerated"
+    step "Checking the new TPM2 slot: enter the new PIN"
+    cryptsetup open --test-passphrase --token-only --token-type systemd-tpm2 "${luks}"
+
+    step "Key slots of ${luks}"
+    systemd-cryptenroll "${luks}"
+    step "TPM2 PIN reset"
 }
 
 installed_shell() {  # <disco>
@@ -119,7 +130,7 @@ disk="$(pixmatic_config_disk)"
 # Las funciones se llaman como órdenes sueltas, nunca dentro de && / || /
 # if: ahí bash desactiva errexit también dentro de la función
 case "$1" in
-    boot) regenerate_boot "${disk}" ;;
+    tpm) reset_tpm "${disk}" ;;
     shell) installed_shell "${disk}" ;;
     *) usage ;;
 esac

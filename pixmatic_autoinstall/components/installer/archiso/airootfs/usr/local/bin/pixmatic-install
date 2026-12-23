@@ -37,7 +37,7 @@
 set -Eeuo pipefail
 trap 'echo "ERROR: line ${LINENO}: ${BASH_COMMAND}" >&2' ERR
 
-# Entrada UEFI de la UKI y disco preparado, compartidos con pixmatic-rescue
+# Entrada UEFI de la UKI y disco preparado (este, compartido con pixmatic-rescue)
 . /usr/local/lib/pixmatic/boot.sh
 . /usr/local/lib/pixmatic/disk.sh
 
@@ -642,8 +642,8 @@ step "Creating the UEFI boot entry"
 # /usr/local/lib/pixmatic/boot.sh; la ESP es la partición 1. Al reinstalar,
 # la ESP conserva su PARTUUID y se conserva la entrada que ya existe. Si el
 # firmware la pierde, el disco sigue arrancando por la ruta por defecto
-# (EFI/BOOT/BOOTX64.EFI) y pixmatic-rescue la recrea desde el live (menú:
-# "Regenerar arranque").
+# (EFI/BOOT/BOOTX64.EFI) y la entrada se recrea reinstalando, que la conserva
+# o la vuelve a crear.
 [[ -s ${mnt}/boot/${pixmatic_uki} ]] || die "missing UKI in the ESP"
 pixmatic_boot_entry "${disk}" 1
 

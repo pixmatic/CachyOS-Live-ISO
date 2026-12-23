@@ -12,9 +12,10 @@
 #     falla, sale a la consola.
 #   - Editar configuración: nano sobre settings.jsonc; al cerrarlo se valida y
 #     se vuelve al menú.
-#   - Regenerar arranque: "pixmatic-rescue boot" sobre ese mismo disco
-#     (regenera la UKI y recrea la entrada UEFI). Para cuando el firmware
-#     pierde la entrada o la UKI no arranca.
+#   - Restablecer PIN del TPM: "pixmatic-rescue tpm" sobre ese mismo disco
+#     (inscribe de nuevo el TPM2 con un PIN nuevo, desbloqueando con una
+#     llave FIDO2, y borra el slot TPM2 anterior). Para cuando se restablece
+#     o se cambia el TPM y el PIN deja de abrir el LUKS.
 #   - Consola en el sistema instalado: "pixmatic-rescue shell", un shell en
 #     el chroot del sistema instalado; al salir se vuelve al menú.
 #   - Modo consola: sale del menú y deja el prompt.
@@ -54,9 +55,10 @@ to_console() {
 # settings.jsonc sin las líneas de comentario, como lo lee pixmatic-install
 config_ok() { grep -Ev '^[[:space:]]*//' "${config}" 2> /dev/null | jq -e 'type == "object"' &> /dev/null; }
 
-# Disco de pixmatic.env, comprobado (preparado con ESP y LUKS2). Si no
-# vale, muestra el motivo y devuelve 1. Lo deja en ${disk}.
-checked_disk() {  # <título>
+# Disco de pixmatic.env, comprobado (preparado con ESP y LUKS2; con
+# "tpm2-optional", aunque no tenga token TPM2). Si no vale, muestra el
+# motivo y devuelve 1. Lo deja en ${disk}.
+checked_disk() {  # <título> [tpm2-optional]
     local err
     if ! config_ok; then
         dlg --title "Configuración no válida" --msgbox \
@@ -64,7 +66,7 @@ checked_disk() {  # <título>
         return 1
     fi
     if ! disk="$(pixmatic_config_disk 2>&1)" \
-            || ! err="$(pixmatic_disk_check "${disk}" 2>&1)"; then
+            || ! err="$(pixmatic_disk_check "${disk}" "${2:-}" 2>&1)"; then
         [[ -n ${err:-} ]] || err="${disk}"
         dlg --title "$1: disco no válido" --cr-wrap --no-collapse --msgbox \
             "No se puede usar el disco de ${pixmatic_env} (PIXMATIC_DISK):\n\n${err}\n\nPara cambiarlo: \"Modo consola\" y nano ${pixmatic_env}." 0 0
@@ -101,11 +103,28 @@ take_lock() {
 }
 
 # Rescate del sistema instalado en el disco de pixmatic.env
-# (pixmatic-rescue boot|shell). Al terminar (bien o mal) se vuelve al menú.
-rescue() {  # boot | shell
+# (pixmatic-rescue tpm|shell). Al terminar (bien o mal) se vuelve al menú.
+rescue() {  # tpm | shell
     local action="$1" title rc disk
-    [[ ${action} == boot ]] && title="Regenerar arranque" || title="Consola en el sistema instalado"
-    checked_disk "${title}" || return
+    if [[ ${action} == tpm ]]; then
+        title="Restablecer PIN del TPM"
+        checked_disk "${title}" tpm2-optional || return
+        dlg --title "${title}" --defaultno --cr-wrap --no-collapse \
+            --yes-label "Restablecer" --no-label "Cancelar" --yesno \
+"Se inscribirá de nuevo el TPM2 en el LUKS2 de:
+
+  ${disk}
+
+con un PIN nuevo y se BORRARÁ el slot TPM2 anterior (el PIN
+actual dejará de valer). Hace falta UNA llave FIDO2 conectada
+(su PIN y un toque) para desbloquear el LUKS. Las llaves FIDO2
+y la clave de recuperación no cambian.
+
+¿Continuar?" 0 0 || return
+    else
+        title="Consola en el sistema instalado"
+        checked_disk "${title}" || return
+    fi
 
     take_lock || return
     clear
@@ -178,14 +197,14 @@ while true; do
                   --menu "¿Qué quieres hacer?" 15 60 6 \
                   install  "Iniciar instalación" \
                   edit     "Editar configuración" \
-                  boot     "Regenerar arranque" \
+                  tpm      "Restablecer PIN del TPM" \
                   shell    "Consola en el sistema instalado" \
                   console  "Modo consola" \
                   poweroff "Apagar equipo")" || continue   # Esc: se queda en el menú
     case "${choice}" in
         install) start_install ;;
         edit) edit_config ;;
-        boot|shell) rescue "${choice}" ;;
+        tpm|shell) rescue "${choice}" ;;
         console) to_console ;;
         poweroff) clear; systemctl poweroff; exit 0 ;;
     esac

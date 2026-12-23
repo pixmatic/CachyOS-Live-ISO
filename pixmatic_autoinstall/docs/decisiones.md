@@ -869,7 +869,9 @@ accidentales es elegir el disco y confirmar el borrado.
 ## 11. Rescate desde el live (2026-11-22)
 
 > Desde el 2026-12-22 (§12) el rescate usa el disco de `PIXMATIC_DISK` (sin `list`)
-> y desbloquea con TPM2 + PIN, FIDO2 o clave de recuperación.
+> y desbloquea con TPM2 + PIN, FIDO2 o clave de recuperación. Desde el
+> 2026-12-22 (§13) ya no hay `boot` (*Regenerar arranque*): lo sustituye
+> `tpm` (*Restablecer PIN del TPM*).
 
 Con el arranque directo con UKI (§9) no hay menú ni UKI de reserva en el
 sistema instalado. En lugar de añadirlos, la ISO hace de medio de rescate.
@@ -988,7 +990,7 @@ como estaba planteada.
   cambian). Riesgo por comprobar: si rEFInd pasara argumentos a la UKI,
   systemd-stub (sin Secure Boot) sustituiría con ellos la cmdline
   embebida; verificar `/proc/cmdline` arrancando desde rEFInd.
-- **Rescate** (§11): `pixmatic-rescue boot|shell` sin disco (el de
+- **Rescate** (§11): `pixmatic-rescue boot|shell` (desde §13, `tpm|shell`) sin disco (el de
   `PIXMATIC_DISK`), con la misma comprobación y el mismo desbloqueo; se quita
   `pixmatic-rescue list`. El menú ejecuta el rescate sin elegir disco.
 - **Menú** (§10): *Iniciar instalación* comprueba el disco, muestra su
@@ -998,3 +1000,55 @@ como estaba planteada.
 - Se eliminan del instalador el borrado seguro NVMe (sanitize + format,
   §9), `sgdisk`, `luksFormat` y el keyfile vacío. `nvme-cli` y `gptfdisk`
   se quedan en el live por si el script de preparación se ejecuta desde él.
+
+## 13. Restablecer el PIN del TPM desde el live (2026-12-22)
+
+Decisión del usuario: la opción *Regenerar arranque* del menú (§11), ya
+obsoleta (el arranque normal lo hace rEFInd y reinstalar conserva o recrea
+la entrada UEFI, §12), se sustituye por **volver a inscribir el TPM2**
+cuando el PIN deja de abrir el LUKS2.
+
+- **Motivo**: el slot TPM2 guarda un secreto aleatorio sellado con la clave
+  raíz de almacenamiento del TPM. Un *TPM clear* (desde la BIOS o el
+  sistema, algunas actualizaciones de firmware de Intel PTT, pasar de PTT a
+  TPM discreto o cambiar de placa) cambia la semilla de esa clave: el slot
+  queda inservible **para siempre**, aunque su token siga en la cabecera.
+  Al arrancar, gpt-auto solo prueba el TPM2 y luego pide la frase (§12),
+  así que hasta volver a inscribirlo solo arranca con la clave de
+  recuperación. No confundir con el bloqueo por PIN erróneo
+  (*dictionary attack lockout*), que es temporal.
+- **`pixmatic-rescue tpm`** (sustituye a `boot`; se elimina
+  `regenerate_boot` y `pixmatic-rescue` deja de cargar `boot.sh`, que solo
+  usa ya `pixmatic-install`): comprueba el disco de `PIXMATIC_DISK` **sin
+  exigir token TPM2** (`pixmatic_disk_check <disco> tpm2-optional`, para
+  que sirva aunque ya no quede ninguno), que haya un token
+  `systemd-fido2` y que el TPM2 se pueda usar (`systemd-analyze
+  has-tpm2`); muestra los slots y ejecuta, en una sola orden:
+
+  ```
+  systemd-cryptenroll --unlock-fido2-device=auto \
+      --tpm2-device=auto --tpm2-with-pin=yes --tpm2-pcrs= \
+      --tpm2-public-key= --tpm2-pcrlock= \
+      --wipe-slot=tpm2 <partición LUKS2>
+  ```
+
+  Desbloquea con **una** llave FIDO2 conectada (PIN y toque), pide el PIN
+  nuevo dos veces e inscribe el TPM2; **solo si lo consigue** borra los
+  slots TPM2 anteriores, nunca el nuevo (`systemd-cryptenroll(1)`,
+  `--wipe-slot=`). Si algo falla, la cabecera queda como estaba. Después
+  comprueba el slot nuevo (`cryptsetup open --test-passphrase --token-only
+  --token-type systemd-tpm2`, pide el PIN nuevo) y vuelve a listar los
+  slots. No abre ni monta nada.
+- **Mismos parámetros que el script de preparación** (TPM2 + PIN sin
+  PCRs). `--tpm2-public-key=` y `--tpm2-pcrlock=` vacíos son una
+  precaución propia: si el live tuviera `tpm2-pcr-public-key.pem` o
+  `pcrlock.json`, `systemd-cryptenroll` ataría el slot a esa política sin
+  pedirlo.
+- **Solo con llave FIDO2**, como pidió el usuario: la clave de
+  recuperación no se ofrece para esto (con ella sí se arranca y se puede
+  hacer a mano).
+- **Menú**: *Restablecer PIN del TPM* (en lugar de *Regenerar
+  arranque*), con una confirmación («Restablecer», «Cancelar» por
+  defecto) que avisa de que el PIN actual dejará de valer; usa el mismo
+  cerrojo que la instalación y el rescate.
+- Sin probar todavía (el usuario).

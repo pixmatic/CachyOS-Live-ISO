@@ -42,10 +42,13 @@ _pixmatic_bad() {  # <mensaje>: error de un disco sin preparar (usa ${disk})
 }
 
 # Comprueba que <disco> es el disco preparado y fija pixmatic_esp y
-# pixmatic_luks. No escribe nada. Se lee del disco con blkid -p, no de la
-# caché de udev (lsblk puede mostrar datos viejos tras reparticionar).
-pixmatic_disk_check() {  # <disco by-id>
-    local disk="$1" esp="$1-part1" luks="$1-part2" meta
+# pixmatic_luks. No escribe nada. Con "tpm2-optional" no exige el token
+# TPM2 (para volver a inscribirlo: pixmatic-rescue tpm). Se lee del disco
+# con blkid -p, no de la caché de udev (lsblk puede mostrar datos viejos
+# tras reparticionar).
+pixmatic_disk_check() {  # <disco by-id> [tpm2-optional]
+    local disk="$1" esp="$1-part1" luks="$1-part2" meta tpm2_optional=false
+    [[ ${2:-} == tpm2-optional ]] && tpm2_optional=true
     pixmatic_esp="" pixmatic_luks=""
     # Siempre por id: /dev/nvmeXnY cambia entre arranques
     [[ ${disk} == /dev/disk/by-id/* ]] \
@@ -61,7 +64,8 @@ pixmatic_disk_check() {  # <disco by-id>
     [[ $(blkid -p -o value -s LABEL "${luks}" || true) == "${pixmatic_luks_label}" ]] \
         || { _pixmatic_bad "LUKS2 label is not ${pixmatic_luks_label}"; return 1; }
     meta="$(cryptsetup luksDump --dump-json-metadata "${luks}")"
-    jq -e '[.tokens[].type] | index("systemd-tpm2")' <<< "${meta}" > /dev/null \
+    [[ ${tpm2_optional} == true ]] \
+        || jq -e '[.tokens[].type] | index("systemd-tpm2")' <<< "${meta}" > /dev/null \
         || { _pixmatic_bad "no TPM2 token in the LUKS2 header"; return 1; }
     # TRIM a través de dm-crypt (decisiones §4): lo guarda la cabecera
     jq -e '.config.flags // [] | index("allow-discards")' <<< "${meta}" > /dev/null \

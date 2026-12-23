@@ -1,9 +1,8 @@
 # shellcheck shell=bash
 #
 # Arranque del sistema instalado (decisiones §9): una UKI en la ESP, cargada
-# directamente por el firmware desde una entrada UEFI. Lo usan pixmatic-install
-# (al instalar) y pixmatic-rescue (al regenerar el arranque desde el live), así
-# que la entrada sale siempre igual. Se carga con ".", no se ejecuta.
+# directamente por el firmware desde una entrada UEFI. Lo usa pixmatic-install
+# (al instalar). Se carga con ".", no se ejecuta.
 #
 # Una entrada UEFI creada con efibootmgr identifica la ESP por el GUID de su
 # partición, no por el número de disco: "HD(<n.º>,GPT,<PARTUUID>,<inicio>,

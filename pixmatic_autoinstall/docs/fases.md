@@ -126,9 +126,9 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
 - [x] Rescate desde el live (2026-11-22, decisiones §11):
       `pixmatic-rescue` y opciones del menú *Regenerar arranque* y *Consola
       en el sistema instalado*.
-- [ ] Probar en VM el rescate (el usuario): borrar la entrada UEFI
-      (`efibootmgr -b XXXX -B`) y recrearla con *Regenerar arranque*; la
-      consola monta los subvolúmenes y la ESP y desmonta al salir.
+- [ ] Probar en VM el rescate (el usuario): la consola monta los
+      subvolúmenes y la ESP y desmonta al salir. (*Regenerar arranque* ya
+      no existe: lo sustituye *Restablecer PIN del TPM*, Fase 5.)
 - [ ] Probar en VM el arranque con UKI (el usuario): arranca sin menú, la
       cmdline (`/proc/cmdline`) es la de `/etc/kernel/cmdline`, gpt-auto
       monta la ESP en `/boot` y la raíz, y tras reinstalar `linux-cachyos`
@@ -185,6 +185,14 @@ queda descartado. Pendiente, en la primera instalación de prueba:
 
 - [ ] Al arrancar, gpt-auto pide el PIN del TPM2 y abre la raíz; con un PIN
       erróneo, acaba pidiendo la clave de recuperación.
+- [x] *Restablecer PIN del TPM* en el menú del live (2026-12-22,
+      decisiones §13): `pixmatic-rescue tpm` desbloquea con una llave
+      FIDO2, inscribe el TPM2 con un PIN nuevo y borra el slot TPM2
+      anterior (sustituye a *Regenerar arranque*).
+- [ ] Probarlo (el usuario): tras un *TPM clear*, el PIN ya no abre el
+      LUKS2; con la opción y una YubiKey, el PIN nuevo abre el LUKS2 al
+      arrancar y `systemd-cryptenroll <partición>` muestra un solo slot
+      `tpm2`.
 - [ ] TRIM en todas las capas (`lsblk --discard`, `dmsetup table root` con
       `allow_discards`, `discard=async` en `findmnt -no OPTIONS /`).
 
