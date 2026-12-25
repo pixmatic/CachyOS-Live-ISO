@@ -120,12 +120,15 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       recuperación), hace discard y formatea la ESP y el btrfs del LUKS;
       sin particionar ni borrado NVMe; entrada UEFI justo detrás de rEFInd;
       sin `crypttab` propio; rescate y menú sobre el mismo disco.
-- [ ] Probarlo en el 970 EVO Plus de pruebas (el usuario): construir con
-      `-P cli` y el `.env`; confirmación del menú, PIN del TPM, discard de las
-      dos particiones, entrada `CachyOS Prueba` detrás de `rEFInd` en
-      `BootOrder` (y conservada al reinstalar), arranque desde rEFInd con la
-      cmdline de la UKI (`/proc/cmdline`) y desde la entrada de emergencia,
-      rescate con el PIN.
+- [x] Sin tocar la NVRAM y disco de destino T710 (2026-12-25, decisiones
+      §15): las entradas UEFI son del proyecto `refind_boot`.
+- [x] Disco por el GUID de su GPT y partición del instalador por PARTUUID,
+      fijos en los scripts; sin `.env` (2026-12-25, decisiones §16).
+- [x] Instalación en el T710 y arranque desde rEFInd (el usuario,
+      2026-12-25).
+- [ ] Comprobar en el T710 lo que no se confirmó en esa prueba: NVRAM sin
+      cambios (`efibootmgr` antes y después), `/proc/cmdline` igual que
+      `/etc/kernel/cmdline` y rescate con el PIN.
 - [x] Instalador en una partición interna (2026-12-25, decisiones §14):
       `build.sh -d` y `write-partition.sh`.
 - [x] Volcado real con `-d` (2026-12-25): contenido, GPT y NVRAM

@@ -10,7 +10,7 @@
 # solo su partición 1: un iso9660 autónomo (mkarchiso usa -partition_offset)
 # con systemd-boot, kernel, initramfs y airootfs.
 #
-# Destino: PIXMATIC_INSTALLER_PART en pixmatic_autoinstall/.env.
+# Destino: la partición con PARTUUID ${partuuid}, que fija refind_boot.
 #
 # Uso: sudo ./pixmatic_autoinstall/write-partition.sh [-y] <iso>
 #      sudo ./pixmatic_autoinstall/write-partition.sh -c
@@ -54,16 +54,11 @@ fi
 
 check_root "${BASH_SOURCE[0]}" "$@"
 
-# 1. Destino. Se lee el .env sin ejecutarlo, como hace el instalador.
-part=""
-if [[ -f "${pix_dir}/.env" ]]; then
-    part="$(sed -nE 's/^[[:space:]]*PIXMATIC_INSTALLER_PART=["'\'']?([^"'\'']*)["'\'']?[[:space:]]*$/\1/p' \
-        "${pix_dir}/.env" | tail -n1)"
-fi
-[[ -n "${part}" ]] || die "No PIXMATIC_INSTALLER_PART in %s (see .env.example)" "${pix_dir}/.env"
-[[ "${part}" =~ ^/dev/disk/by-partuuid/([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$ ]] \
-    || die "PIXMATIC_INSTALLER_PART must be /dev/disk/by-partuuid/<lowercase GPT PARTUUID>: [%s]" "${part}"
-partuuid="${BASH_REMATCH[1]}"
+# 1. Destino. PARTUUID (en minúsculas) de la partición reservada para el
+# instalador: lo fija raid-setup.sh de refind_boot (INST_B_PARTUUID) y es el
+# que busca rEFInd.
+partuuid="96e97f25-1c25-4436-9938-be567c23cf7c"
+part="/dev/disk/by-partuuid/${partuuid}"
 [[ -b "${part}" ]] || die "Partition not found: [%s]" "${part}"
 
 dev="$(readlink -f "${part}")"

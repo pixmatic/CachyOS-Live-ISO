@@ -12,8 +12,8 @@
 # Alcance de esta versión: sin escritorio, con [chaotic-aur] y sin [omarchy],
 # ufw sin activar.
 #
-# Disco (decisiones §12): el de PIXMATIC_DISK en /etc/pixmatic/pixmatic.env
-# (copia de pixmatic_autoinstall/.env, fuera del repo), preparado
+# Disco (decisiones §12 y §16): el que tiene el GUID de GPT fijado en
+# /usr/local/lib/pixmatic/disk.sh, preparado
 # antes y una sola vez por un script externo (GPT con ESP y raíz LUKS2
 # desbloqueable con TPM2 + PIN, llaves FIDO2 o clave de recuperación). El
 # instalador no particiona ni toca la cabecera LUKS: comprueba que el disco
@@ -37,15 +37,14 @@
 set -Eeuo pipefail
 trap 'echo "ERROR: line ${LINENO}: ${BASH_COMMAND}" >&2' ERR
 
-# Entrada UEFI de la UKI y disco preparado (este, compartido con pixmatic-rescue)
-. /usr/local/lib/pixmatic/boot.sh
+# Disco preparado (compartido con pixmatic-rescue)
 . /usr/local/lib/pixmatic/disk.sh
 
 # --- Configuración ----------------------------------------------------------
 
 # Lo configurable sale de settings.jsonc; lo demás (formateo, kernel,
 # bootloader, grupos, shell fish...) es fijo, según docs/decisiones.md.
-(( $# == 0 )) || { echo "Usage: pixmatic-install  (normally run from pixmatic-menu; the disk is PIXMATIC_DISK in /etc/pixmatic/pixmatic.env)" >&2; exit 1; }
+(( $# == 0 )) || { echo "Usage: pixmatic-install  (normally run from pixmatic-menu; the disk is found by its GPT GUID)" >&2; exit 1; }
 config="/etc/pixmatic/settings.jsonc"
 [[ -r ${config} ]] || { echo "ERROR: cannot read ${config}" >&2; exit 1; }
 # Solo se quitan líneas de comentario completas, para no tocar valores que
@@ -79,6 +78,7 @@ root_pass="$(cfg root_pass)"
 
 mnt="/mnt"
 log="/var/log/pixmatic-install.log"   # en el live; se copia al target al final
+uki="EFI/BOOT/BOOTX64.EFI"            # relativa a la ESP; es la ruta que carga rEFInd
 mapper="root"                         # nombre que usa gpt-auto para la raíz LUKS
 opts="noatime,compress=zstd:1"        # montaje de btrfs (Calamares en NVMe, NCI en SSD)
 
@@ -208,10 +208,9 @@ EOF
 
 [[ ${EUID} -eq 0 ]] || die "Run as root"
 [[ -d /sys/firmware/efi ]] || die "UEFI only"
-# Disco: PIXMATIC_DISK de /etc/pixmatic/pixmatic.env (fuera del repo
-# público). Tiene que estar preparado (ESP + LUKS2 con TPM2 y
-# allow-discards): fija ${pixmatic_esp} y ${pixmatic_luks}
-disk="$(pixmatic_config_disk)"
+# Disco: se busca por el GUID de su GPT (disk.sh). Tiene que estar
+# preparado (ESP + LUKS2 con TPM2 y allow-discards): fija ${pixmatic_esp} y ${pixmatic_luks}
+disk="$(pixmatic_find_disk)"
 pixmatic_disk_check "${disk}"
 esp="${pixmatic_esp}"
 luks="${pixmatic_luks}"
@@ -391,12 +390,12 @@ echo "rw rootflags=${opts} zswap.enabled=0 nowatchdog quiet${splash}" > "${mnt}/
 # pacstrap, una sola vez. ALL_kver sigue en /boot: mkinitcpio lee de ahí la
 # versión del kernel (el hook copia el vmlinuz a la ESP, aunque no se use).
 # La UKI va en la ruta de arranque por defecto (EFI/BOOT/BOOTX64.EFI,
-# ${pixmatic_uki} de boot.sh): el firmware la encuentra aunque pierda la
-# entrada UEFI, como el BOOTX64.EFI que deja bootctl install en los oficiales.
+# ${uki}): es la que carga rEFInd, y el firmware la encuentra sin entrada
+# UEFI, como el BOOTX64.EFI que deja bootctl install en los oficiales.
 mkdir -p "${mnt}"/{etc/mkinitcpio.d,boot/EFI/BOOT}
 cat > "${mnt}/etc/mkinitcpio.d/linux-cachyos.preset" <<'EOF'
 # mkinitcpio preset file for the 'linux-cachyos' package
-# pixmatic-install: UKI en la ESP, arrancada directamente por el firmware
+# pixmatic-install: UKI en la ESP, sin gestor de arranque propio
 
 ALL_kver="/boot/vmlinuz-linux-cachyos"
 
@@ -629,23 +628,17 @@ if [[ ${gaming_packages} == true ]] && ! in_target pacman -Dk; then
     echo "WARNING: chwd did not install a Vulkan driver for the gaming packages (see above)"
 fi
 
-# --- 10. Arranque: UKI en la ESP + entrada UEFI (decisiones §9) --------------
+# --- 10. Arranque: UKI en la ESP (decisiones §9 y §15) -----------------------
 
-step "Creating the UEFI boot entry"
-# Sin gestor de arranque propio: rEFInd, independiente de este sistema, lo
-# arranca con su propia entrada (la UKI de la ESP); la entrada UEFI de la
-# UKI es la de emergencia, justo detrás de la de rEFInd en BootOrder
-# (decisiones §12). La UKI (systemd-stub + kernel + initramfs + cmdline) la
+step "Checking the UKI"
+# Sin gestor de arranque propio: rEFInd, independiente de este sistema,
+# arranca la UKI por el PARTUUID de la ESP, que no cambia al reinstalar. Las
+# entradas UEFI y BootOrder son cosa del proyecto refind_boot: el instalador
+# no toca la NVRAM. La UKI (systemd-stub + kernel + initramfs + cmdline) la
 # generó mkinitcpio en el pacstrap (o chwd al regenerar). systemd-stub
 # exporta LoaderDevicePartUUID, así que gpt-auto sigue encontrando la ESP y
-# la raíz. La entrada (sin argumentos) la crea pixmatic_boot_entry de
-# /usr/local/lib/pixmatic/boot.sh; la ESP es la partición 1. Al reinstalar,
-# la ESP conserva su PARTUUID y se conserva la entrada que ya existe. Si el
-# firmware la pierde, el disco sigue arrancando por la ruta por defecto
-# (EFI/BOOT/BOOTX64.EFI) y la entrada se recrea reinstalando, que la conserva
-# o la vuelve a crear.
-[[ -s ${mnt}/boot/${pixmatic_uki} ]] || die "missing UKI in the ESP"
-pixmatic_boot_entry "${disk}" 1
+# la raíz.
+[[ -s ${mnt}/boot/${uki} ]] || die "missing UKI in the ESP"
 
 # --- 11. Limpieza (decisiones §3: target sin restos) --------------------------
 
@@ -653,9 +646,8 @@ step "Cleaning up"
 rm -rf "${mnt}"/var/cache/pacman/pkg/*
 pacnew="$(find "${mnt}/etc" -name '*.pacnew')"
 [[ -z ${pacnew} ]] || echo "WARNING: .pacnew files left in the target:"$'\n'"${pacnew}"
-echo "UKI:" && ls -l "${mnt}/boot/${pixmatic_uki}"
+echo "UKI:" && ls -l "${mnt}/boot/${uki}"
 echo "cmdline: $(< "${mnt}/etc/kernel/cmdline")"
-efibootmgr
 # DNS de systemd-resolved (con systemd-networkd, paso 7), tras el último
 # arch-chroot normal
 if ! installs networkmanager; then

@@ -15,25 +15,31 @@ pixmatic_root_type="4f68bce3-e8cd-4db1-96e7-fbcaf984b709"
 # Etiqueta de la cabecera LUKS2 que pone el script de preparación
 pixmatic_luks_label="cachyos-luks"
 
+# GUID de la GPT del disco del sistema: lo fija el script de preparación
+# (DISK_GUID), así que no cambia al regenerar el disco (decisiones §16)
+pixmatic_disk_guid="470d4069-e7a4-4378-83f9-86418b5e8176"
+
 # Las dos particiones del disco preparado (las rellena pixmatic_disk_check):
-# ESP = partición 1, LUKS2 = partición 2, por sus enlaces by-id
+# ESP = partición 1, LUKS2 = partición 2
 pixmatic_esp=""
 pixmatic_luks=""
 
-# Fichero local con el disco del equipo (no va en el repo, que es público):
-# copia de pixmatic_autoinstall/.env que build.sh mete en la ISO. Formato
-# en pixmatic_autoinstall/.env.example.
-pixmatic_env="/etc/pixmatic/pixmatic.env"
-
-# Valor de PIXMATIC_DISK en ${pixmatic_env} (o $1). Se lee sin ejecutar el
-# fichero (no se carga con "."); vale con o sin comillas. Sale con error si
-# falta el fichero o la variable.
-pixmatic_config_disk() {  # [fichero .env]
-    local env="${1:-${pixmatic_env}}" disk
-    disk="$(sed -nE 's/^[[:space:]]*PIXMATIC_DISK=["'\'']?([^"'\'']*)["'\'']?[[:space:]]*$/\1/p' \
-        "${env}" 2> /dev/null | tail -n1)"
-    [[ -n ${disk} ]] || { echo "ERROR: ${env}: missing or without PIXMATIC_DISK" >&2; return 1; }
-    echo "${disk}"
+# Dispositivo (/dev/nvmeXnY, que cambia entre arranques) del disco con el GUID
+# ${pixmatic_disk_guid}, leído de cada disco con blkid -p, no de la caché de
+# udev. Sale con error si no hay ninguno o si hay varios (un clon).
+pixmatic_find_disk() {
+    local dev found=()
+    while read -r dev; do
+        [[ $(blkid -p -o value -s PTUUID "${dev}" 2> /dev/null || true) != "${pixmatic_disk_guid}" ]] \
+            || found+=("${dev}")
+    done < <(lsblk -dnpo NAME,TYPE | awk '$2 == "disk" { print $1 }')
+    case ${#found[@]} in
+        1) echo "${found[0]}" ;;
+        0) echo "ERROR: no disk with GPT GUID ${pixmatic_disk_guid}" >&2
+           echo "       Prepare the disk first (GPT, ESP and LUKS2) with the disk setup script." >&2
+           return 1 ;;
+        *) echo "ERROR: several disks with GPT GUID ${pixmatic_disk_guid}: ${found[*]}" >&2; return 1 ;;
+    esac
 }
 
 _pixmatic_bad() {  # <mensaje>: error de un disco sin preparar (usa ${disk})
@@ -46,15 +52,14 @@ _pixmatic_bad() {  # <mensaje>: error de un disco sin preparar (usa ${disk})
 # TPM2 (para volver a inscribirlo: pixmatic-rescue tpm). Se lee del disco
 # con blkid -p, no de la caché de udev (lsblk puede mostrar datos viejos
 # tras reparticionar).
-pixmatic_disk_check() {  # <disco by-id> [tpm2-optional]
-    local disk="$1" esp="$1-part1" luks="$1-part2" meta tpm2_optional=false
+pixmatic_disk_check() {  # <disco> [tpm2-optional]
+    local disk="$1" esp luks meta tpm2_optional=false
     [[ ${2:-} == tpm2-optional ]] && tpm2_optional=true
     pixmatic_esp="" pixmatic_luks=""
-    # Siempre por id: /dev/nvmeXnY cambia entre arranques
-    [[ ${disk} == /dev/disk/by-id/* ]] \
-        || { echo "ERROR: ${disk}: PIXMATIC_DISK must be a /dev/disk/by-id/ path" >&2; return 1; }
     [[ -b ${disk} && $(lsblk -dno TYPE "${disk}") == disk ]] \
         || { echo "ERROR: ${disk}: not found or not a disk" >&2; return 1; }
+    esp="$(lsblk -lnpo NAME,PARTN "${disk}" | awk '$2 == 1 { print $1 }')"
+    luks="$(lsblk -lnpo NAME,PARTN "${disk}" | awk '$2 == 2 { print $1 }')"
     [[ -b ${esp} && $(blkid -p -o value -s PART_ENTRY_TYPE "${esp}" || true) == "${pixmatic_esp_type}" ]] \
         || { _pixmatic_bad "partition 1 is not an EFI System Partition"; return 1; }
     [[ -b ${luks} && $(blkid -p -o value -s PART_ENTRY_TYPE "${luks}" || true) == "${pixmatic_root_type}" ]] \

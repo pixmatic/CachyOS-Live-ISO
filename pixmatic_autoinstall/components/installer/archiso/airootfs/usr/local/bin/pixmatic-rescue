@@ -10,8 +10,8 @@
 #                           borra el slot TPM2 anterior (decisiones §13)
 #   pixmatic-rescue shell   shell en el chroot del sistema instalado
 #
-# El disco es el de PIXMATIC_DISK en /etc/pixmatic/pixmatic.env, el
-# mismo que usa pixmatic-install (decisiones §12), y tiene que estar
+# El disco se busca por el GUID de su GPT, como en pixmatic-install
+# (decisiones §12 y §16), y tiene que estar
 # preparado (ESP y raíz LUKS2). shell monta el sistema como arranca: la raíz
 # LUKS2 (TPM2 + PIN; si falla, llave FIDO2 o clave de recuperación), su
 # subvolumen por defecto en /mnt, los subvolúmenes de sus unidades .mount y
@@ -126,7 +126,7 @@ installed_shell() {  # <disco>
 
 [[ ${EUID} -eq 0 ]] || die "Run as root"
 (( $# == 1 )) || usage
-disk="$(pixmatic_config_disk)"
+disk="$(pixmatic_find_disk)"
 # Las funciones se llaman como órdenes sueltas, nunca dentro de && / || /
 # if: ahí bash desactiva errexit también dentro de la función
 case "$1" in

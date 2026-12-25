@@ -232,13 +232,13 @@ Cierran los puntos de decisión de
 - **Pasos aparte**, solo donde hay dependencia real: `chwd -a` (detecta el
   hardware desde el target y usa su propio pacman; puede añadir NVIDIA y
   regenerar el initramfs; con `gaming_packages`, el `pacstrap` da por
-  instalados los drivers Vulkan que pone, §8); entrada UEFI con `efibootmgr` (la UKI ya la deja
+  instalados los drivers Vulkan que pone, §8; la UKI ya la deja
   el `pacstrap`, §9); tema visual de Hyprland (ficheros en el `$HOME` del
   usuario, o en chezmoi en la Fase 6).
 - **Orden**: preparar configuración → llaveros de los repos extra en el live
   → `pacstrap` único → ajustes del sistema → crear usuario → ajustes del
   usuario (`kb_layout` en la config de Hyprland, tema) → `chwd` →
-  entrada UEFI → instantánea de instalación
+  instantánea de instalación
   (con `cachyos-snapper-support`).
 - Verificar en VM: que el hook de `mkinitcpio` corre al final de la
   transacción (con `plymouth` ya instalado) y que el drop-in de
@@ -635,7 +635,8 @@ sigue el orden de §5. Lo que concreta o cambia respecto a lo anterior:
   - `/etc/kernel/cmdline` pasa a ser la cmdline completa: lo de antes más
     los parámetros de Calamares (`bootloader.conf`: `quiet nowatchdog`;
     `splash` con plymouth), una sola vez.
-  - Tras `chwd`, `pixmatic_boot_entry` (de
+  - (**Entrada UEFI eliminada el 2026-12-25, §15**: el instalador ya no toca
+    la NVRAM.) Tras `chwd`, `pixmatic_boot_entry` (de
     `/usr/local/lib/pixmatic/boot.sh`, compartida con `pixmatic-rescue`, §11):
     `efibootmgr --create --disk <disco> --part 1 --label
     'CachyOS Prueba' --loader '\EFI\BOOT\BOOTX64.EFI'`, sin argumentos
@@ -826,8 +827,9 @@ accidentales es elegir el disco y confirmar el borrado.
 
 - **`pixmatic-menu`** (`archiso/airootfs/usr/local/bin/`, bash + `dialog`,
   paquete añadido al live). Opciones: *Iniciar instalación*, *Editar
-  configuración*, *Regenerar arranque* y *Consola en el sistema instalado*
-  (desde el 2026-11-22, §11), *Modo consola*, *Apagar equipo*. Esc no sale del menú.
+  configuración*, *Restablecer PIN del TPM* (§13; antes, *Regenerar
+  arranque*) y *Consola en el sistema instalado* (§11), *Modo consola*,
+  *Reiniciar equipo* (desde el 2026-12-25), *Apagar equipo*. Esc no sale del menú.
 - **Arranque**: `/etc/profile.d/pixmatic-menu.sh` lo ejecuta (con `sudo` si
   no es root) una vez por sesión (`PIXMATIC_MENU_SHOWN`) en el login
   automático de `liveuser` en tty1 (el autologin de upstream, sin tocar) y en
@@ -931,15 +933,16 @@ como estaba planteada.
   cabecera LUKS. Se conservan los PARTUUID (ESP y raíz) y el UUID del LUKS,
   así que la entrada de rEFInd y la entrada UEFI siguen valiendo entre
   reinstalaciones.
-- **Disco de destino**: `PIXMATIC_DISK` de `pixmatic_autoinstall/.env`,
+- **Disco de destino** (sustituido por §16: se busca por GUID, sin `.env`):
+  `PIXMATIC_DISK` de `pixmatic_autoinstall/.env`,
   una ruta `/dev/disk/by-id/…` del disco entero (nunca `/dev/nvmeXnY`). El
   fichero no se versiona (el repo es público y la ruta lleva el número de
   serie; formato en `.env.example`); `build.sh` lo copia a la ISO como
   `/etc/pixmatic/pixmatic.env`, que el instalador, el rescate y el menú
   leen sin ejecutarlo (`pixmatic_config_disk`). No va en `settings.jsonc`
   para no tener que mantener una copia privada entera de ese fichero. El
-  menú ya no ofrece una lista de discos. Destino definitivo: Crucial T710
-  2 TB; pruebas (2026-12-22): un 970 EVO Plus.
+  menú ya no ofrece una lista de discos. Destino: Crucial T710 2 TB (desde
+  el 2026-12-25; antes, para pruebas, un 970 EVO Plus).
 - **Comprobación antes de tocar nada** (`pixmatic_disk_check`, en
   `/usr/local/lib/pixmatic/disk.sh`, compartida por instalador, rescate y
   menú): ruta by-id; `-part1` con el tipo de ESP y `-part2` con el de raíz
@@ -975,7 +978,8 @@ como estaba planteada.
   cryptsetup los cargan con `dlopen` y no son dependencias de `systemd` ni
   de `cryptsetup`. Sin `tpm2-tss` en el sistema, el initramfs no podría
   usar el TPM2.
-- **Arranque**: sigue igual (UKI en `EFI/BOOT/BOOTX64.EFI` y entrada UEFI
+- **Arranque** (lo de la entrada UEFI y `BootOrder`, sustituido por §15):
+  sigue igual (UKI en `EFI/BOOT/BOOTX64.EFI` y entrada UEFI
   sin argumentos, §9), pero el arranque normal lo hace **rEFInd**,
   independiente de este sistema, con su propia entrada para él (en
   `refind_boot`, por el PARTUUID de la ESP, que no cambia). La entrada UEFI
@@ -1074,7 +1078,7 @@ cuando el PIN deja de abrir el LUKS2.
   (systemd-boot) → kernel. rEFInd busca por PARTUUID, que está en la GPT del
   disco y no cambia al volcar; el UUID del iso9660 sí cambia con cada build.
 - **Salvaguardas**: el destino solo se admite por PARTUUID
-  (`PIXMATIC_INSTALLER_PART` en `.env`), comprobado contra la GPT; tiene que
+  (fijo en `write-partition.sh`, §16), comprobado contra la GPT; tiene que
   ser de tipo 8300, no estar en uso y estar vacío o contener ya un iso9660.
   Después de `blkdiscard` y `dd`, se compara con la ISO.
 - **Sin cifrar**: lo que lleve `settings.jsonc` (contraseñas) queda legible
@@ -1084,3 +1088,39 @@ cuando el PIN deja de abrir el LUKS2.
   contenido idéntico a la ISO, GPT y NVRAM sin cambios. Arranque
   desde rEFInd confirmado por el usuario: systemd-boot lee el kernel con el
   driver iso9660 de rEFInd.
+
+## 15. El instalador no toca la NVRAM (2026-12-25)
+
+Decisión del usuario: las entradas UEFI y `BootOrder` quedan delegadas en el
+proyecto `refind_boot`. Sustituye lo que digan §5, §9 y §12 sobre crear,
+conservar u ordenar la entrada UEFI.
+
+- El instalador solo deja la UKI en `EFI/BOOT/BOOTX64.EFI` de la ESP y
+  comprueba que existe. rEFInd la carga por el PARTUUID de la ESP, que no
+  cambia al reinstalar.
+- Se eliminan `/usr/local/lib/pixmatic/boot.sh` (`pixmatic_boot_entry`,
+  `pixmatic_boot_order`) y la etiqueta `CachyOS Prueba`. `efibootmgr` sigue en
+  el sistema instalado porque lo ponen los oficiales; el instalador no lo
+  ejecuta.
+- Desviación: los oficiales sí crean su entrada (`bootctl install`). Sin
+  rEFInd ni entrada UEFI, queda la ruta por defecto, si el firmware la ofrece.
+- **Intentos del PIN del TPM2**: se mantienen los que da `cryptsetup` por
+  defecto (`--tries`, 3), por decisión del usuario.
+
+## 16. Disco por el GUID de su GPT, sin `.env` (2026-12-25)
+
+Decisión del usuario. Sustituye lo que digan §10-§14 sobre `PIXMATIC_DISK`,
+`PIXMATIC_INSTALLER_PART`, `.env` y `/etc/pixmatic/pixmatic.env`.
+
+- El script de preparación (`cachyos-disk-setup.sh`) fija el GUID de la GPT,
+  así que identifica el disco sin su modelo ni su número de serie, que eran
+  el motivo de tener un fichero fuera del repo público. Un GUID aleatorio no
+  dice nada del equipo.
+- Va como constante en `/usr/local/lib/pixmatic/disk.sh`
+  (`pixmatic_disk_guid`). `pixmatic_find_disk` lo busca en todos los discos
+  con `blkid -p` y devuelve su dispositivo; si no hay ninguno o hay varios
+  (un disco clonado), se detiene. La comprobación del disco preparado (§12) no
+  cambia.
+- La partición del instalador (§14), igual: su PARTUUID, que fija
+  `raid-setup.sh`, es una constante de `write-partition.sh`.
+- Si se cambian esos identificadores en `refind_boot`, hay que cambiarlos aquí.

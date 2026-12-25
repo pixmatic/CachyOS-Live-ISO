@@ -5,8 +5,8 @@
 # sesiones SSH interactivas. A mano: "sudo pixmatic-menu".
 #
 # Opciones:
-#   - Iniciar instalación: comprobar que el disco (PIXMATIC_DISK de
-#     /etc/pixmatic/pixmatic.env) está preparado, confirmar el formateo de
+#   - Iniciar instalación: buscar el disco por el GUID de su GPT,
+#     comprobar que está preparado, confirmar el formateo de
 #     su ESP y su LUKS y ejecutar "pixmatic-install" (que pide el PIN del
 #     TPM). Al terminar bien: apagar, reiniciar o salir a la consola. Si
 #     falla, sale a la consola.
@@ -19,6 +19,7 @@
 #   - Consola en el sistema instalado: "pixmatic-rescue shell", un shell en
 #     el chroot del sistema instalado; al salir se vuelve al menú.
 #   - Modo consola: sale del menú y deja el prompt.
+#   - Reiniciar equipo.
 #   - Apagar equipo.
 
 set -uo pipefail
@@ -55,7 +56,7 @@ to_console() {
 # settings.jsonc sin las líneas de comentario, como lo lee pixmatic-install
 config_ok() { grep -Ev '^[[:space:]]*//' "${config}" 2> /dev/null | jq -e 'type == "object"' &> /dev/null; }
 
-# Disco de pixmatic.env, comprobado (preparado con ESP y LUKS2; con
+# Disco del sistema (por su GUID), comprobado (preparado con ESP y LUKS2; con
 # "tpm2-optional", aunque no tenga token TPM2). Si no vale, muestra el
 # motivo y devuelve 1. Lo deja en ${disk}.
 checked_disk() {  # <título> [tpm2-optional]
@@ -65,11 +66,11 @@ checked_disk() {  # <título> [tpm2-optional]
             "${config} no es un objeto JSON una vez quitadas las líneas que empiezan por //.\n\nCorrígelo con \"Editar configuración\"." 10 70
         return 1
     fi
-    if ! disk="$(pixmatic_config_disk 2>&1)" \
+    if ! disk="$(pixmatic_find_disk 2>&1)" \
             || ! err="$(pixmatic_disk_check "${disk}" "${2:-}" 2>&1)"; then
         [[ -n ${err:-} ]] || err="${disk}"
         dlg --title "$1: disco no válido" --cr-wrap --no-collapse --msgbox \
-            "No se puede usar el disco de ${pixmatic_env} (PIXMATIC_DISK):\n\n${err}\n\nPara cambiarlo: \"Modo consola\" y nano ${pixmatic_env}." 0 0
+            "No se puede usar el disco del sistema:\n\n${err}" 0 0
         return 1
     fi
 }
@@ -102,7 +103,7 @@ take_lock() {
     return 1
 }
 
-# Rescate del sistema instalado en el disco de pixmatic.env
+# Rescate del sistema instalado en el disco preparado
 # (pixmatic-rescue tpm|shell). Al terminar (bien o mal) se vuelve al menú.
 rescue() {  # tpm | shell
     local action="$1" title rc disk
@@ -153,8 +154,7 @@ start_install() {
 
 del disco:
 
-  ${disk}
-  $(readlink -f "${disk}")  $(lsblk -dno SIZE,MODEL "${disk}" | sed "s/^ *//")
+  ${disk}  $(lsblk -dno SIZE,MODEL "${disk}" | sed "s/^ *//")
 
 La tabla de particiones y la cabecera LUKS no se tocan.
 
@@ -194,18 +194,20 @@ recuperación) para abrir el LUKS; el resto es automático.
 
 while true; do
     choice="$(dlg --stdout --title "Instalador" --no-cancel \
-                  --menu "¿Qué quieres hacer?" 15 60 6 \
+                  --menu "¿Qué quieres hacer?" 16 60 7 \
                   install  "Iniciar instalación" \
                   edit     "Editar configuración" \
                   tpm      "Restablecer PIN del TPM" \
                   shell    "Consola en el sistema instalado" \
                   console  "Modo consola" \
+                  reboot   "Reiniciar equipo" \
                   poweroff "Apagar equipo")" || continue   # Esc: se queda en el menú
     case "${choice}" in
         install) start_install ;;
         edit) edit_config ;;
         tpm|shell) rescue "${choice}" ;;
         console) to_console ;;
+        reboot) clear; systemctl reboot; exit 0 ;;
         poweroff) clear; systemctl poweroff; exit 0 ;;
     esac
 done

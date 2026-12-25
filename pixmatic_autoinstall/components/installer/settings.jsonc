@@ -7,9 +7,8 @@
 // entrar en tty1 o por SSH (sudo pixmatic-menu) permite editarlo e
 // instalar. Qué hacer al terminar no se configura aquí: se elige en el menú.
 //
-// El disco no está aquí: va en /etc/pixmatic/pixmatic.env (PIXMATIC_DISK),
-// copia de pixmatic_autoinstall/.env, que no se versiona (lleva el número de
-// serie); ver pixmatic_autoinstall/.env.example.
+// El disco no está aquí: se busca por el GUID de su GPT, que fija el script
+// que lo prepara (/usr/local/lib/pixmatic/disk.sh, decisiones §16).
 //
 // Solo hay claves para lo que es configurable. Lo demás lo fija el script
 // según pixmatic_autoinstall/docs/decisiones.md: formateo del disco

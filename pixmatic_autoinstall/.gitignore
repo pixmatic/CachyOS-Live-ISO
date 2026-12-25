@@ -1,8 +1,5 @@
 # Clones de upstream para auditar (ver docs/codigo-referencia.md)
 /upstream-src/
 
-# Datos locales del equipo (disco de destino por id); ver .env.example
-/.env
-
 # Perfiles privados (p. ej. con contraseñas reales en settings.jsonc); ver docs/build.md
 /profiles/*-local/
