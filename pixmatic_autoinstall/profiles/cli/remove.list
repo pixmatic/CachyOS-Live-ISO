@@ -9,12 +9,9 @@ airootfs/etc/pacman.d/hooks/90-cachyos-live-kwin-keyboard.hook
 
 # Calamares y scripts del escritorio live
 airootfs/usr/local/bin/calamares-online.sh
-airootfs/usr/local/bin/dmcheck
 airootfs/usr/local/bin/pkexec-wrapper
 airootfs/usr/local/bin/prepare-live-desktop.sh
 airootfs/usr/local/bin/remove-nvidia
-airootfs/usr/local/bin/removeun
-airootfs/usr/local/bin/removeun-online
 
 # Accesibilidad / sonido
 airootfs/etc/systemd/system/livecd-talk.service

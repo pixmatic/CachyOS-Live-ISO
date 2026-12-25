@@ -8,8 +8,8 @@ iso_application="CachyOS pixmatic autoinstall"
 bootmodes=('uefi.systemd-boot')
 
 # Ficheros eliminados por remove.list
-for _f in calamares-online.sh dmcheck pkexec-wrapper prepare-live-desktop.sh \
-          remove-nvidia removeun removeun-online; do
+for _f in calamares-online.sh pkexec-wrapper prepare-live-desktop.sh \
+          remove-nvidia; do
   unset "file_permissions[/usr/local/bin/${_f}]"
 done
 unset _f
