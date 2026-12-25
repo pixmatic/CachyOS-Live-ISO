@@ -6,6 +6,12 @@ Anexo de [auditoria-calamares-base.md](auditoria-calamares-base.md). Recoge
 (particionado, LUKS, `pacstrap`, usuarios, locale, initramfs, bootloader,
 servicios, ufw…) es idéntico y no se repite.
 
+> **Desfase (2026-12-25)**: la ISO oficial instala ahora `cachyos-calamares`
+> 3.4.2-10 (rama `cachyos`), no `cachyos-calamares-staging`. El grupo Hyprland
+> vuelve a **greetd + `noctalia-greeter`**: el Paso 23 (SDDM) y los hallazgos
+> 2, 3, 5 y 7 ya no describen lo que se instala. Deltas en
+> [impacto-calamares-3.4.2-10.md](impacto-calamares-3.4.2-10.md#cambios-con-hyprland).
+
 ## Versiones auditadas
 
 | Componente | Repo / origen | Rama/tag/versión | Commit | Nota |

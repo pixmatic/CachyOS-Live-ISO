@@ -77,6 +77,10 @@ CachyOS. Se toma **el de Calamares** (`cachyos-staging`), que es la
 referencia de sistema resultante, y se corrigen los dos fallos comunes a
 ambos oficiales.
 
+> El Calamares que se empaqueta desde 2026-11-20 cambia `sddm` por
+> `noctalia-greeter` (greetd); la tabla describe el auditado. Ver
+> [impacto-calamares-3.4.2-10.md](impacto-calamares-3.4.2-10.md#cambios-con-hyprland).
+
 ### Qué se añade
 
 | Elemento | Estado final | Origen |

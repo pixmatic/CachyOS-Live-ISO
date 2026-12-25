@@ -4,6 +4,12 @@ Fase 2, primera parte. Secuencia exacta de lo que hace el Calamares de CachyOS
 (modo *online*) con las opciones fijas de este proyecto, traducida a comandos
 de consola de bajo nivel para poder replicarla.
 
+> **Desfase (2026-12-25)**: la ISO oficial instala ahora `cachyos-calamares`
+> 3.4.2-10 (rama `cachyos`), no `cachyos-calamares-staging`. Cambian aquí el
+> orden de `users`, el tipo GPT de la raíz, `console-mode`, `plymouthd.conf` y
+> `dmcheck` (los hallazgos 12 y 13 ya no se dan). Deltas en
+> [impacto-calamares-3.4.2-10.md](impacto-calamares-3.4.2-10.md).
+
 ## Versiones auditadas
 
 | Componente | Repo | Rama/tag | Commit | Nota |

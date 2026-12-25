@@ -315,7 +315,9 @@ añade estos repos.
   con inicio de sesión directo** (2026-11-22; desviación deliberada de los
   dos oficiales). Contexto: la ISO oficial publicada (`260809`) descarga al
   instalar `cachyos-calamares-next` (rama `cachyos-dev`), que pone greetd +
-  `noctalia-greeter`; la de `master` (`cachyos-staging`) pone SDDM. Ninguno
+  `noctalia-greeter`; la de `master` (`cachyos-staging`) pone SDDM (desde
+  `cachyos-calamares` 3.4.2-10, otra vez greetd + `noctalia-greeter`:
+  [impacto-calamares-3.4.2-10.md](impacto-calamares-3.4.2-10.md)). Ninguno
   de los dos: se quitan `cachyos-hypr-noctalia` (y con él Noctalia, `uwsm` y
   sus dependencias), `sddm`, `dolphin` y `kitty` (a `false` en el grupo).
   Terminal: `alacritty`. Primero se planteó greetd + regreet (en cage); se

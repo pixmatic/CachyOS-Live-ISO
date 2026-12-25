@@ -13,8 +13,8 @@ Regla: se audita **lo que se empaqueta realmente**, no solo `master`.
 
 | Carpeta | Repo | Rama/estado | Qué se empaqueta |
 |---|---|---|---|
-| `CachyOS-PKGBUILDS/` | `CachyOS/CachyOS-PKGBUILDS` | `master` (`a7b3058`), `--depth 1` | PKGBUILDs: `cachyos-calamares-staging/` (el que usa la ISO), `cachyos-calamares/` (paquete `cachyos-calamares-next`), `cachyos-cli-installer-new/` |
-| `cachyos-calamares/` | `CachyOS/cachyos-calamares` | `cachyos-dev` (`199d71543`, 2026-09-26) + `origin/cachyos-staging` (`42a91ab23`, 2026-11-15) | **rama `cachyos-staging`** (git, sin commit fijo), paquete `cachyos-calamares-staging` 3.4.2-3 |
+| `CachyOS-PKGBUILDS/` | `CachyOS/CachyOS-PKGBUILDS` | `master` (`a7b3058`), `--depth 1` | PKGBUILDs: `cachyos-calamares/` (el que usa la ISO: `cachyos-calamares` hasta `3a5a8b4`, 2026-11-24; desde `4eff11c`, 2026-12-24, genera `cachyos-calamares-next`), `cachyos-calamares-staging/` (el auditado), `cachyos-cli-installer-new/` |
+| `cachyos-calamares/` | `CachyOS/cachyos-calamares` | `cachyos-dev` (`199d71543`, 2026-09-26); auditado `42a91ab23` (2026-11-15, antigua punta de `cachyos-staging`; tras el force-push solo queda en el clon local, con el tag `auditado-staging-42a91ab23`); remotas actualizadas el 2026-12-25 | **rama `cachyos`** (git, sin commit fijo), paquete `cachyos-calamares` 3.4.2-10 = `37bda3156`; deltas en [impacto-calamares-3.4.2-10.md](impacto-calamares-3.4.2-10.md) |
 | `New-Cli-Installer/` | `CachyOS/New-Cli-Installer` | `master` (`30401a3` = `0.13.0`), sin submódulos | **tag `0.13.0`** (2026-11-15) en el PKGBUILD; el repo aún sirve `0.12.4` |
 | `omarchy/` | `basecamp/omarchy` (= `omacom/omarchy`) | detached en el tag **`v4.5.0`** (`ac2690cd7`); rama por defecto `quattro` | paquetes `omarchy`/`omarchy-settings` 4.5.0-2, compilados desde `a948d8a68` (hermano del tag; solo difiere en interfaz) |
 | `omarchy-iso/` | `omacom/omarchy-iso` | detached en `origin/v4-5-0` (`2f22117aa`; no tiene tags) | la ISO de Omarchy, que **orquesta la instalación** (imagen raíz + comandos de Omarchy en chroot) |
@@ -38,9 +38,18 @@ sección de cambios de cada documento. Cuando `cachyos-staging` se reunifique
 con `cachyos-dev`, revisar Calamares otra vez. Detalle en
 [impacto-upstream-26.11.md](impacto-upstream-26.11.md).
 
+### Vuelta a `cachyos-calamares` (2026-11-20)
+
+La ISO deja `cachyos-calamares-staging` por `cachyos-calamares` (rama
+`cachyos`), que reunifica `cachyos-staging` con los cambios de `cachyos-dev`
+(greetd en Hyprland, usuario antes de los paquetes). Las auditorías siguen
+escritas contra `42a91ab23`; los deltas están en
+[impacto-calamares-3.4.2-10.md](impacto-calamares-3.4.2-10.md).
+
 ### Calamares
 
-El PKGBUILD `cachyos-calamares-staging` compila la rama `cachyos-staging` con
+Lo que sigue describe lo auditado; en `cachyos-calamares` 3.4.2-10 solo
+cambian la rama (`cachyos`) y el nombre del paquete. El PKGBUILD `cachyos-calamares-staging` compila la rama `cachyos-staging` con
 `-DWITH_CACHYOS_INSTALLER=ON` (módulo `gucc`, que usa las librerías de NCI
 `0.13.0` de `cachyos-installer-libs`) y `-DSKIP_MODULES` (excluye dracut,
 mkinitfs, fsresizer, services-openrc, contextualprocess, los `*q` QML…);

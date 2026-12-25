@@ -40,8 +40,11 @@ Construida desde `pixmatic_autoinstall/` (ver [build.md](build.md)).
       [comparacion-base-resultante.md](comparacion-base-resultante.md).
 - [x] Auditorías rehechas para lo que se empaqueta desde CachyOS 26.11
       (2026-11-16, [impacto-upstream-26.11.md](impacto-upstream-26.11.md)).
-      Revisar Calamares otra vez cuando `cachyos-staging` se reunifique con
-      `cachyos-dev`.
+- [x] Calamares revisado tras reunificarse `cachyos-staging` con
+      `cachyos-dev` (2026-12-25, `cachyos-calamares` 3.4.2-10,
+      [impacto-calamares-3.4.2-10.md](impacto-calamares-3.4.2-10.md)): ninguna
+      decisión contradicha.
+- [ ] Revisar NCI `0.13.1` (publicado; auditado `0.13.0`).
 - [x] Puntos de decisión de la comparación cerrados (2026-11-16).
 - [ ] Opcional: validar empíricamente instalando con ambos en VM y
       comparando los sistemas resultantes (paquetes, `/etc`, servicios).

@@ -21,6 +21,13 @@ Fuentes (lo que se empaqueta desde CachyOS 26.11):
   `pkgbuilds:` = `CachyOS-PKGBUILDS` `a7b3058`, `iso:` = este repo `master`
   `b0ebcae`.
 
+> **Desfase (2026-12-25)**: la ISO oficial instala ahora `cachyos-calamares`
+> 3.4.2-10 (rama `cachyos`), no `cachyos-calamares-staging`. Con él se
+> cierra R12 (tipo GPT de la raíz), `loader.conf` pasa a `console-mode max`
+> (R6), desaparecen `shelly` (R11) y el enlace roto `ly@tty2.service`, y
+> Hyprland vuelve a greetd (H4, H5), distinto del SDDM de NCI. Deltas en
+> [impacto-calamares-3.4.2-10.md](impacto-calamares-3.4.2-10.md).
+
 Historia del documento: la primera versión (historial de git, `635d754`)
 comparaba Calamares `cachyos-dev` con NCI `0.12.4`, que no podía cifrar en
 headless. Con las versiones de 26.11 **desaparece esa asimetría** (los dos

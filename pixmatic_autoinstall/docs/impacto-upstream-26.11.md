@@ -6,6 +6,10 @@ referencia. Este documento recoge qué cambia respecto a lo auditado y qué
 partes de las auditorías y de las decisiones quedan afectadas. **No sustituye
 a las auditorías**: es la lista de deltas para revisarlas.
 
+> **Superado en parte (2026-12-25)**: la ISO ya no usa
+> `cachyos-calamares-staging`; las ramas de Calamares se han reunificado. Ver
+> [impacto-calamares-3.4.2-10.md](impacto-calamares-3.4.2-10.md).
+
 ## Versiones
 
 | Componente | Auditado hasta ahora | Empaquetado ahora (PKGBUILD) | En el repo `cachyos` (2026-11-16) |

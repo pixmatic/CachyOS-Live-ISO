@@ -58,6 +58,9 @@ derivadas para el instalador propio.
   - [impacto-upstream-26.11.md](impacto-upstream-26.11.md): CachyOS 26.11
     cambia lo que se empaqueta (Calamares rama `cachyos-staging`, NCI
     `0.13.0`); deltas respecto a lo auditado y documentos afectados.
+  - [impacto-calamares-3.4.2-10.md](impacto-calamares-3.4.2-10.md): la ISO vuelve a
+    `cachyos-calamares` (rama `cachyos`, que reunifica `cachyos-staging` y
+    `cachyos-dev`); deltas respecto a lo auditado.
 - [sincronizacion-upstream.md](sincronizacion-upstream.md): protocolo para
   fusionar upstream en `pixmatic_iso`.
 
