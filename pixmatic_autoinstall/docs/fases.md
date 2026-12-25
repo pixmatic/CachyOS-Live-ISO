@@ -126,6 +126,12 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       `BootOrder` (y conservada al reinstalar), arranque desde rEFInd con la
       cmdline de la UKI (`/proc/cmdline`) y desde la entrada de emergencia,
       rescate con el PIN.
+- [x] Instalador en una partición interna (2026-12-25, decisiones §14):
+      `build.sh -d` y `write-partition.sh`.
+- [x] Volcado real con `-d` (2026-12-25): contenido, GPT y NVRAM
+      comprobados.
+- [x] Arranque con la entrada *Instalador CachyOS* de rEFInd (el usuario,
+      2026-12-25).
 - [x] Rescate desde el live (2026-11-22, decisiones §11):
       `pixmatic-rescue` y opciones del menú *Regenerar arranque* y *Consola
       en el sistema instalado*.

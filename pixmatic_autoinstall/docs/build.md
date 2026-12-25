@@ -20,6 +20,20 @@ ubicación). El `buildiso.sh` de upstream ignora `pixmatic_autoinstall/`: con
 `settings.jsonc`, `jq`, y con repos x86-64-v3 (como `cli`), una CPU con
 x86-64-v3.
 
+### Instalador en una partición interna
+
+```bash
+sudo ./pixmatic_autoinstall/build.sh -P cli -d       # construir y volcar
+sudo ./pixmatic_autoinstall/write-partition.sh <iso> # volcar una ISO ya hecha
+sudo ./pixmatic_autoinstall/write-partition.sh -c    # solo comprobar el destino
+```
+
+Vuelca el instalador en `PIXMATIC_INSTALLER_PART` (`.env`) en lugar de en un
+USB ([decisiones.md §14](decisiones.md#14-instalador-en-una-partición-interna-2026-12-25)).
+Pide confirmación escribiendo `yes`; con `-y`, no (necesario sin terminal
+interactiva). El destino se comprueba antes de construir, y la ISO se
+conserva en `out/pixmatic/`: si el volcado falla, basta con repetirlo.
+
 ## Perfiles y componentes
 
 Mecanismo propio ([decisiones.md §2](decisiones.md#2-iso-live)): el de

@@ -1054,3 +1054,33 @@ cuando el PIN deja de abrir el LUKS2.
   defecto) que avisa de que el PIN actual dejará de valer; usa el mismo
   cerrojo que la instalación y el rescate.
 - Sin probar todavía (el usuario).
+
+## 14. Instalador en una partición interna (2026-12-25)
+
+- **Qué**: `build.sh -d` (o `write-partition.sh` con una ISO ya hecha)
+  escribe el instalador en una partición de un disco interno. La reserva y
+  la arranca el proyecto `refind_boot`: DISK_B p2, 2 GiB, tipo 8300,
+  PARTUUID fijo, con entrada propia en `refind.conf`. Aquí no se crean
+  particiones ni ESP, ni se tocan la GPT, la NVRAM o rEFInd. Una sola copia:
+  en DISK_A esa partición es la ESP de rEFInd.
+- **Solo la partición 1 de la ISO, no la ISO entera**: con la ISO completa
+  quedaría una GPT anidada en la partición, que el firmware podría
+  interpretar. `mkarchiso` usa `-partition_offset 16`, así que la partición
+  1 es un iso9660 autónomo; extraída de una ISO real, no tiene tabla de
+  particiones ni El Torito, conserva el UUID (`archisosearchuuid` sigue
+  valiendo) y su árbol es idéntico. La ESP de la ISO sobra: el iso9660 lleva
+  también `EFI/BOOT/BOOTx64.EFI`, `loader/`, kernel e initramfs.
+- **Arranque**: rEFInd (driver iso9660) → `/EFI/BOOT/BOOTx64.EFI`
+  (systemd-boot) → kernel. rEFInd busca por PARTUUID, que está en la GPT del
+  disco y no cambia al volcar; el UUID del iso9660 sí cambia con cada build.
+- **Salvaguardas**: el destino solo se admite por PARTUUID
+  (`PIXMATIC_INSTALLER_PART` en `.env`), comprobado contra la GPT; tiene que
+  ser de tipo 8300, no estar en uso y estar vacío o contener ya un iso9660.
+  Después de `blkdiscard` y `dd`, se compara con la ISO.
+- **Sin cifrar**: lo que lleve `settings.jsonc` (contraseñas) queda legible
+  para cualquier sistema que arranque en el equipo. Resolverlo antes de
+  usar contraseñas reales.
+- Volcado probado en el equipo (2026-12-25, `build.sh -P cli -d -y`):
+  contenido idéntico a la ISO, GPT y NVRAM sin cambios. Arranque
+  desde rEFInd confirmado por el usuario: systemd-boot lee el kernel con el
+  driver iso9660 de rEFInd.

@@ -24,10 +24,12 @@
 #      prepare_profile.sh propio; -p desktop con el de upstream) y mueve el
 #      resultado a out/pixmatic, con nombre fijo (${iso_name}.iso, sin fecha),
 #      sustituyendo la build anterior de ese perfil
+#   8. con -d, vuelca además el instalador en la partición interna
+#      PIXMATIC_INSTALLER_PART del .env (write-partition.sh); la ISO se conserva
 #
 # Formato de las capas: docs/build.md, sección «Perfiles y componentes».
 #
-# Uso: sudo ./pixmatic_autoinstall/build.sh -P <perfil> [opciones de buildiso.sh salvo -p]
+# Uso: sudo ./pixmatic_autoinstall/build.sh -P <perfil> [-d [-y]] [opciones de buildiso.sh salvo -p]
 
 set -e
 
@@ -38,8 +40,10 @@ source "${src_dir}/util-msg.sh"
 import "${src_dir}/util.sh"
 
 usage() {
-    echo "Usage: ${0##*/} -P <profile> [buildiso.sh options except -p]"
+    echo "Usage: ${0##*/} -P <profile> [-d [-y]] [buildiso.sh options except -p]"
     echo '    -P <profile>       profile from pixmatic_autoinstall/profiles/ (required)'
+    echo '    -d                 also write the installer to PIXMATIC_INSTALLER_PART (.env)'
+    echo '    -y                 with -d, do not ask before erasing that partition'
     echo '    -c, -r, -w, -v     passed to buildiso.sh (see ./buildiso.sh -h)'
     echo '    -h                 This help'
     exit $1
@@ -47,13 +51,17 @@ usage() {
 
 check_root "$0" "$@"
 
-# -P es nuestro; el resto se reenvía a buildiso.sh (mismas letras que su
+# -P, -d e -y son nuestros; el resto se reenvía a buildiso.sh (mismas letras que su
 # getopts, salvo -p, que lo fija este script).
 pix_profile=""
+write_partition=""
+write_args=()
 buildiso_args=()
-while getopts 'P:p:cvhrw' arg; do
+while getopts 'P:p:dycvhrw' arg; do
     case "${arg}" in
         P) pix_profile="${OPTARG}" ;;
+        d) write_partition=1 ;;
+        y) write_args+=("-y") ;;
         p) die "-p is set by build.sh; use -P <profile> to choose a pixmatic profile" ;;
         h) usage 0 ;;
         \?) usage 1 ;;
@@ -64,6 +72,9 @@ shift $((OPTIND - 1))
 buildiso_args+=("$@")
 
 [[ -n "${pix_profile}" ]] || { error "A profile is required (-P <profile>)"; usage 1; }
+(( ${#write_args[@]} == 0 )) || [[ -n "${write_partition}" ]] || die "-y is only valid with -d"
+# El destino se comprueba antes de construir, para no fallar al final
+[[ -z "${write_partition}" ]] || "${pix_dir}/write-partition.sh" -c
 
 # Nombres de perfil y componente. Sin '.': el borrado de la build anterior
 # (cachyos-pixmatic-<perfil>.*) no debe alcanzar la ISO de otro perfil.
@@ -305,3 +316,9 @@ rm -f "${out_dir}/${iso_name}".*
 mv "${tree_dir}/out/${buildiso_profile}"/* "${out_dir}/"
 [[ -n "${SUDO_USER}" ]] && chown -R "${SUDO_USER}:" "${out_dir}"
 msg "ISO in [${out_dir}]"
+
+# 8. Volcado en la partición interna. Si falla o no se confirma, la ISO ya
+# está en su sitio y se puede repetir solo este paso con write-partition.sh.
+if [[ -n "${write_partition}" ]]; then
+    "${pix_dir}/write-partition.sh" "${write_args[@]}" "${out_dir}/${iso_name}.iso"
+fi
