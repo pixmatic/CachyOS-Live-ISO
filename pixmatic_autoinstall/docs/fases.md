@@ -196,16 +196,13 @@ disco; el instalador lo desbloquea con el PIN y solo formatea su contenido.
 El plan anterior (clave vacía e inscripción del TPM en el primer arranque)
 queda descartado. Pendiente, en la primera instalación de prueba:
 
-- [ ] Al arrancar, gpt-auto pide el PIN del TPM2 y abre la raíz; con un PIN
-      erróneo, acaba pidiendo una frase, que no existe (decisiones §17).
+- [ ] Al arrancar se pide el PIN del TPM2 y se abre la raíz; con dos PIN
+      erróneos, solo vale una llave (decisiones §19).
 - [x] *Restablecer PIN del TPM* en el menú del live (2026-12-22,
       decisiones §13): `pixmatic-rescue tpm` desbloquea con una llave
       FIDO2, inscribe el TPM2 con un PIN nuevo y borra el slot TPM2
-      anterior (sustituye a *Regenerar arranque*).
-- [ ] Probarlo (el usuario): tras un *TPM clear*, el PIN ya no abre el
-      LUKS2; con la opción y una YubiKey, el PIN nuevo abre el LUKS2 al
-      arrancar y `systemd-cryptenroll <partición>` muestra un solo slot
-      `tpm2`.
+      anterior (sustituye a *Regenerar arranque*). Quitado el 2026-12-26: lo
+      sustituye `setup-pin` (decisiones §20).
 - [x] TRIM en todas las capas (`dmsetup table root` con `allow_discards`,
       `discard=async` en `findmnt -no OPTIONS /`; el usuario, 2026-12-26).
 
@@ -285,8 +282,27 @@ En este orden, para no quedarse sin `sudo` por un fallo del módulo:
       del TPM*. Probado: build completa firmada con claves de prueba, rechazos, y
       detección de Secure Boot en el equipo en *Maximum Security*.
 - [ ] Probarla (el usuario), **después de probar la autenticación**: build con las
-      claves reales y arranque en *Maximum Security*; mismos PCR 0, 2, 3, 5, 6 y 7
-      en el live y en CachyOS; ligar el TPM2 y arrancar con el PIN.
+      claves reales y arranque en *Maximum Security*.
+- [x] El live y CachyOS no dan los mismos PCR (comprobado en el equipo,
+      2026-12-26): con el PIN ligado, el live pide directamente una llave.
+- [ ] Probarlo (el usuario): ligar el TPM2 **desde CachyOS** en *Maximum Security*
+      (`setup-pin`), arrancar con el PIN y comprobar que el live pide
+      una llave sin ofrecer el PIN.
+- [x] Arranque con PIN o llave FIDO2, y solo llave tras dos fallos (2026-12-26,
+      decisiones §19). Probado: initramfs generado con `mkinitcpio` real y el script
+      dentro de él, con las respuestas del TPM y de la llave simuladas.
+- [x] Sin PIN inscrito (primer arranque), directamente la llave, también en PAM; el
+      instalador y el rescate no lo exigen (2026-12-26, decisiones §19).
+- [x] `setup-pin` en el sistema instalado, en lugar de *Restablecer PIN del TPM* del
+      live, que se ha quitado (2026-12-26, decisiones §20). Probado con un TPM emulado.
+- [x] La llave, una sola vez al iniciar el live: un PIN y dos toques abren el disco y
+      la clave de firma (2026-12-26, decisiones §18). Probado con órdenes simuladas.
+- [ ] Probar (el usuario) con una llave: PIN una vez, dos toques e instalación sin que
+      vuelva a pedir nada.
+- [ ] Probar (el usuario) el primer arranque y `sudo` sin PIN inscrito; `setup-pin` para
+      ponerlo y otra vez para cambiarlo; arrancar con él.
+- [ ] Probarlo (el usuario), mejor antes en una VM: PIN bueno; un fallo y PIN bueno; dos
+      fallos y llave; Intro y llave; llave conectada después de Intro.
 
 ## Fase 6: restauración de la configuración
 

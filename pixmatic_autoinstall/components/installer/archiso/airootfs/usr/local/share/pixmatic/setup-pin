@@ -1,0 +1,100 @@
+#!/bin/bash
+#
+# setup-pin: pone el PIN del disco (TPM2) en la cabecera LUKS2 de la raíz, o
+# sustituye el que haya (decisiones §20). Lo instala pixmatic-install; se
+# ejecuta a mano, en CachyOS ya arrancado: "setup-pin".
+#
+# El PIN queda ligado a los PCR de este arranque, así que Secure Boot tiene que
+# estar activo y verificando (Maximum Security), y el arranque ser el normal,
+# con rEFInd. Hace falta una llave FIDO2. Si algo falla, la cabecera queda como
+# estaba: systemd-cryptenroll solo borra la ranura anterior tras crear la nueva.
+
+set -Eeuo pipefail
+[[ ${EUID} -eq 0 ]] || exec sudo -- "$(readlink -f "$0")" "$@"
+trap 'echo "ERROR: línea ${LINENO}: ${BASH_COMMAND}" >&2' ERR
+
+pcrs="0+2+3+5+6+7"
+db_cert="/var/lib/secureboot/db.pem"
+
+step() { printf '\n==> %s\n' "$*"; }
+die() { echo "ERROR: $*" >&2; exit 1; }
+
+# Estado de Secure Boot en este arranque: "disabled", "enforced" o
+# "unenforced". SecureBoot=1 no basta: con el preset "Hardware/OS
+# Compatibility" de MSI también vale 1 y arranca lo que no está firmado
+# (decisiones §18). "enforced" exige que el firmware haya medido en el PCR 7
+# que validó algo con nuestra db (rEFInd o la UKI).
+sb_state() {
+    local vars="/sys/firmware/efi/efivars" cert db before owner size event log
+    local guid_db="d719b2cb-3d3a-4596-a3bc-dad00e67656f"
+    # Los 4 primeros bytes de efivarfs son los atributos
+    [[ $(od -An -tu1 -j4 "${vars}/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c" 2> /dev/null | tr -d ' ') == 1 ]] \
+        || { echo disabled; return 0; }
+    # Evento esperado: UEFI_VARIABLE_DATA con la entrada de nuestra db
+    # (propietario y certificado), tal como está en la NVRAM
+    cert="$(openssl x509 -in "${db_cert}" -outform DER | od -An -v -tx1 | tr -d ' \n')"
+    db="$(od -An -v -tx1 -j4 "${vars}/db-${guid_db}" | tr -d ' \n')"
+    before="${db%%"${cert}"*}"
+    if [[ -n ${cert} && ${before} != "${db}" && ${#before} -ge 32 ]]; then
+        owner="${before: -32}"
+        size="$(printf '%016x' $(( (${#owner} + ${#cert}) / 2 )))"
+        event="cbb219d73a3d9645a3bcdad00e67656f"   # guid_db en binario
+        event+="0200000000000000"                   # longitud de "db"
+        event+="${size:14:2}${size:12:2}${size:10:2}${size:8:2}${size:6:2}${size:4:2}${size:2:2}${size:0:2}"
+        event+="64006200${owner}${cert}"
+        event="$(printf '%b' "$(sed 's/../\\x&/g' <<< "${event}")" | sha256sum | cut -d' ' -f1)"
+        # match: el registro cuadra con el valor real del PCR
+        log="$(/usr/lib/systemd/systemd-pcrlock log --json=short 2> /dev/null)"
+        if jq -e --arg d "${event}" \
+                '[.log[] | select(.pcr == 7)] | all(.match) and any(.event == "efi-variable-authority" and .sha256 == $d)' \
+                <<< "${log}" &> /dev/null; then
+            echo enforced
+            return 0
+        fi
+    fi
+    echo unenforced
+}
+
+(( $# == 0 )) || die "setup-pin no admite argumentos"
+luks="$(cryptsetup status root | awk '$1 == "device:" { print $2 }')"
+[[ -b ${luks} ]] || die "no se encuentra el LUKS2 de la raíz (/dev/mapper/root)"
+systemd-analyze has-tpm2 > /dev/null || die "no hay un TPM2 que se pueda usar (systemd-analyze has-tpm2)"
+
+if [[ $(sb_state) != enforced ]]; then
+    echo "AVISO: Secure Boot está desactivado o no está verificando las firmas"
+    echo "(Secure Boot Preset en Maximum Security, en la BIOS). El PIN quedaría SIN"
+    echo "ligar a los PCR: valdría también con otro sistema arrancado en este equipo."
+    read -rp "Escribe 'si' para continuar así: " answer || true
+    [[ ${answer:-} == si ]] || die "cancelado; no se ha cambiado nada"
+    pcrs=""
+fi
+
+# Una sola llave: con varias, el PIN podría ir a otra y gastar sus intentos
+n="$(systemd-cryptenroll --fido2-device=list 2> /dev/null | grep -c '^/dev/' || true)"
+(( n == 1 )) || die "tiene que haber UNA llave FIDO2 conectada (hay ${n})"
+
+if cryptsetup luksDump --dump-json-metadata "${luks}" \
+        | jq -e 'any(.tokens[]; .type == "systemd-tpm2")' > /dev/null; then
+    step "Sustituyendo el PIN de ${luks}"
+else
+    step "Poniendo un PIN en ${luks}"
+fi
+echo "Primero, el PIN de la llave y tócala; después, el PIN nuevo del disco, dos veces."
+# Argon2id barato (decisiones §17): por defecto, gigas de RAM por cada PIN. Sin
+# política firmada ni pcrlock, que se usarían solas si existieran sus ficheros.
+systemd-cryptenroll --unlock-fido2-device=auto \
+    --tpm2-device=auto --tpm2-with-pin=yes --tpm2-pcrs="${pcrs}" \
+    --tpm2-public-key= --tpm2-pcrlock= \
+    --tpm2-argon2id-memory=256M --tpm2-argon2id-iter-time=500ms \
+    --wipe-slot=tpm2 "${luks}"
+
+step "Comprobación: escribe el PIN nuevo del disco"
+cryptsetup open --test-passphrase --tries 1 --token-only --token-type systemd-tpm2 "${luks}" \
+    || die "el PIN nuevo está puesto, pero la comprobación ha fallado. Si no fue una errata, repite setup-pin; las llaves siguen valiendo"
+
+step "PIN listo${pcrs:+, ligado a los PCR ${pcrs}}"
+systemd-cryptenroll "${luks}"
+echo
+echo "La cabecera LUKS2 ha cambiado: haz una copia nueva (cryptsetup luksHeaderBackup) y"
+echo "borra las anteriores, que conservan las credenciales de antes."
+[[ -z ${pcrs} ]] || echo "Si cambian los PCR (BIOS, gráfica, claves), entra con una llave y repite setup-pin."

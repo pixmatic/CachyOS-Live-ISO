@@ -982,7 +982,8 @@ como estaba planteada.
   existía por la contraseña vacía. `systemd-gpt-auto-generator` desbloquea
   la raíz con `tpm2-device=auto` (cadena comprobada en su binario, systemd
   262): pide el PIN del TPM2 y, si falla, la frase (clave de
-  recuperación). Las YubiKeys **no** se prueban al arrancar:
+  recuperación). gpt-auto **no** prueba las YubiKeys al arrancar (desde §19 las
+  prueba un paso propio):
   `systemd-cryptsetup` trata `fido2-device=` y `tpm2-device=` como
   alternativas, y una línea sin opciones (todos los tokens con un único PIN)
   enviaría el PIN del TPM a las llaves. Las opciones persistentes de la
@@ -1023,6 +1024,10 @@ como estaba planteada.
 
 ## 13. Restablecer el PIN del TPM desde el live (2026-12-22)
 
+> **Obsoleta desde el 2026-12-26**: se han quitado la opción del menú y
+> `pixmatic-rescue tpm`. El PIN se pone y se cambia con `setup-pin`, en CachyOS ya
+> arrancado (§20).
+
 Decisión del usuario: la opción *Regenerar arranque* del menú (§11), ya
 obsoleta (el arranque normal lo hace rEFInd y reinstalar conserva o recrea
 la entrada UEFI, §12), se sustituye por **volver a inscribir el TPM2**
@@ -1040,7 +1045,7 @@ cuando el PIN deja de abrir el LUKS2.
 - **`pixmatic-rescue tpm`** (sustituye a `boot`; se elimina
   `regenerate_boot` y `pixmatic-rescue` deja de cargar `boot.sh`, que solo
   usa ya `pixmatic-install`): comprueba el disco de `PIXMATIC_DISK` **sin
-  exigir token TPM2** (`pixmatic_disk_check <disco> tpm2-optional`, para
+  exigir token TPM2** (desde §19 no se exige nunca; para
   que sirva aunque ya no quede ninguno), que haya un token
   `systemd-fido2` y que el TPM2 se pueda usar (`systemd-analyze
   has-tpm2`); muestra los slots y ejecuta, en una sola orden:
@@ -1180,6 +1185,9 @@ abren el disco (§12): no hay un segundo registro.
 - **Una sola llave conectada**: con varias, el PIN iría a la primera inscrita y
   podría gastar sus intentos sin que se note. El servicio no lo envía, y el
   módulo termina antes de pedirlo.
+- **Sin PIN inscrito** (0.1.3, 2026-12-26), el módulo no lo pregunta y pide
+  directamente la llave: antes consulta al servicio si hay un token `systemd-tpm2` con
+  PIN. Si la consulta falla, pregunta igual.
 - **Paquete local** (`packages/pixmatic-auth/`), no ficheros sueltos: así
   pacman no actualiza `libcryptsetup` a una versión incompatible. Se instala
   con `pacman -U` después del `pacstrap`: excepción deliberada al `pacstrap`
@@ -1196,8 +1204,8 @@ abren el disco (§12): no hay un segundo registro.
   Se paga en cada comprobación: al arrancar no importa, en cada `sudo` sí
   (medido con un coste similar: 2 s y 9,9 GiB). Se fija al inscribir, con
   `--tpm2-argon2id-memory=256M --tpm2-argon2id-iter-time=500ms`. No debilita el límite de intentos, que es del TPM; reduce la
-  protección si alguien extrae el secreto del TPM. `pixmatic-rescue tpm`
-  (§13) y `cachyos-disk-setup.sh` ya lo usan. Aplicado al rehacer el
+  protección si alguien extrae el secreto del TPM. `setup-pin`
+  (§20) y `cachyos-disk-setup.sh` ya lo usan. Aplicado al rehacer el
   disco (2026-12-26): 256 MiB, 34 iteraciones.
 - **`refind_boot` es otro proyecto**: desde aquí no se modifican sus ficheros.
   Lo que dependa de él se anota aquí y lo traslada el usuario.
@@ -1213,7 +1221,7 @@ abren el disco (§12): no hay un segundo registro.
   Arch lleva `nullok`. Desaparecen `user_pass` y `root_pass` de
   `settings.jsonc`, y con ellas el problema de no publicarlas.
 - **Reinstalar no exige volver a inscribir nada**: el instalador no toca la
-  cabecera. Hay que hacerlo si se rehace el LUKS2, tras un *TPM clear* (§13) o
+  cabecera. Hay que hacerlo si se rehace el LUKS2, tras un *TPM clear* (`setup-pin`, §20) o
   si se restablece una llave.
 
 Qué cambia el instalador en el sistema: instala el paquete, pone el usuario en
@@ -1232,8 +1240,7 @@ Consecuencias aceptadas:
 - **Sin clave de recuperación** (decisión del usuario, 2026-12-26, en
   `refind_boot`; sustituye lo que digan §12 y §13): el LUKS2 solo se abre con
   el TPM2 + PIN o con una de las tres llaves FIDO2. Si fallan el TPM y todas
-  las llaves, los datos se pierden. Al arrancar, gpt-auto no prueba las llaves
-  (§12): si falla el PIN, hay que usar el live con una llave.
+  las llaves, los datos se pierden. Al arrancar valen el PIN o una llave (§19).
 - Quien capture el PIN en la sesión tiene también el del disco, aunque
   necesita el equipo.
 - Hay código de autenticación propio que revisar y mantener.
@@ -1338,6 +1345,12 @@ root en un arranque dado por bueno.
   credenciales; **al rehacer el LUKS2 hay que reconstruir la ISO**.
 - **Si el disco no vale** (no está, es otro, cabecera dañada), una llave contra el
   `db.luks` de la ISO.
+- **La llave se pide una sola vez, al iniciar** (el usuario, 2026-12-26): con el mismo
+  PIN se abren el disco y `db.luks`, que queda abierto (`/dev/mapper/pixmatic-db`, solo
+  lectura) hasta que se instala o se apaga. Son **dos toques**: cada LUKS2 tiene su
+  credencial y cada una exige el suyo. Si el segundo falla, o si se entra con el PIN
+  del disco, la llave se pide al instalar. Riesgo aceptable: con el disco abierto,
+  root ya puede leer la misma clave en el sistema instalado (`/var/lib/secureboot`).
 - **Intentos**: uno por PIN escrito y, tras 3 fallos, solo llaves: deja intentos
   del TPM para el arranque. No se usa una llave si hay varias conectadas.
 - **Fallo cerrado**: `getty@`, `serial-getty@`, `console-getty`, `container-getty@`
@@ -1351,23 +1364,94 @@ root en un arranque dado por bueno.
 
 ### PCR del TPM2
 
-- `pixmatic-rescue tpm` (*Restablecer PIN del TPM*) liga el PIN a los PCR
-  `0+2+3+5+6+7` si Secure Boot está activo **y verificando**; desactivado, sin PCR,
-  como antes, con confirmación si el registro anterior sí los tenía.
+- **El live y CachyOS no dan los mismos PCR** (comprobado en el equipo, 2026-12-26;
+  valores en `refind_boot`): `systemd-pcrosseparator.service` extiende 0–7 en el
+  initramfs de CachyOS, antes de desbloquear, y el de archiso no lo tiene; además, el
+  PCR 5 mide la GPT del disco de arranque.
+- **El live no liga ni inscribe el PIN**: se pone desde CachyOS con `setup-pin` (§20),
+  arrancado con rEFInd en *Maximum Security*, donde los valores leídos son los mismos
+  que al desbloquear.
+- **Con el PIN ligado, el live pide directamente una llave** (`pixmatic_tpm2_usable`
+  en `disk.sh`; lo usan `pixmatic-gate` y `pixmatic_luks_open`): probar el PIN
+  fallaría siempre y podría gastar un intento del TPM. Cuenta como ligado cualquier
+  token `systemd-tpm2` con PCR, política firmada o pcrlock.
 - **`SecureBoot=1` no basta** (comprobado en el equipo, 2026-12-26): con el *Secure
   Boot Preset* de MSI en *Hardware/OS Compatibility* también vale 1 y arranca lo no
   firmado. En *Maximum Security* el PCR 7 cambia, porque registra las claves con las
-  que validó cada binario. Se exige ese evento con nuestra `db` (leído con
-  `systemd-pcrlock log`); si no está, no inscribe nada.
-- Muestra los PCR del live para compararlos con los de CachyOS: si no son los mismos,
-  el PIN no valdrá al arrancar y habrá que entrar por el live con una llave. **Por
-  comprobar en el equipo.** Al acabar, avisa de rehacer la copia de la cabecera.
+  que validó cada binario. Lo comprueba `setup-pin` antes de ligar el PIN: exige ese
+  evento con nuestra `db`, leído con `systemd-pcrlock log`.
 
 ### Pendiente
 
-- **Un solo PIN** para el disco y `db.luks`, cuando este tenga TPM2 (decisión del
-  usuario): primero el disco; el PIN, en el llavero del kernel como mucho 10
-  minutos, nunca en un fichero. Hasta entonces, el PIN y una llave.
-- **Arrancar el sistema instalado con FIDO2**: se queda como está (§12), porque
-  el PIN del TPM podría llegar a una llave. Con el TPM ligado a los PCR, si estos
-  cambian hay que entrar por el live con una llave.
+- **Un solo PIN** para el disco y `db.luks`: descartado. `db.luks` se queda solo
+  con llaves (decisión del usuario, 2026-12-26); con el PIN del disco ligado a los
+  PCR, el live usa siempre una llave.
+- **Arrancar el sistema instalado con FIDO2**: resuelto en §19. Si cambian los PCR,
+  se entra con una llave, sin pasar por el live.
+
+## 19. Arranque con PIN o llave FIDO2 (2026-12-26)
+
+Decisión del usuario: al arrancar, como en `sudo` (§17), el PIN del disco (TPM2) o,
+con Intro en blanco, una llave FIDO2. **Tras dos PIN erróneos, solo la llave.**
+Sustituye a lo que dice §12 de las llaves al arrancar. Sin probar en un arranque real.
+
+Auditado systemd `v262.3`:
+
+- Solo con gpt-auto se pide el PIN hasta 5 veces
+  (`src/shared/cryptsetup-tpm2.c`, `acquire_tpm2_key`), de los 6 fallos del TPM.
+  Después no se pide una frase: como no hay ninguna inscrita, la unidad falla
+  (`src/cryptsetup/cryptsetup.c`, `check_registered_passwords`).
+- Añadir `fido2-device=auto` no basta: se prueba antes el TPM, con sus 5 preguntas.
+- Si el volumen ya está abierto, `systemd-cryptsetup attach` termina bien
+  (`verb_attach`).
+
+Cómo se hace:
+
+- **`unlock-root`**, `ExecStartPre=-` de `systemd-cryptsetup@root.service` en el
+  initramfs. Lo mete el hook de mkinitcpio `pixmatic-unlock`, detrás de `sd-encrypt`.
+  El instalador deja el script en `/usr/local/lib/pixmatic/` y el hook en
+  `/etc/initcpio/install/`, antes del `pacstrap`.
+- Pregunta con `systemd-ask-password` y llama a `systemd-cryptsetup attach` con **un
+  solo método cada vez**: `tpm2-device=auto,headless=true` (el PIN, en la variable
+  `PIN`; un intento por PIN escrito) o `fido2-device=auto` (systemd pide el PIN de la
+  llave, si es una de las inscritas, y si no hay ninguna conectada, espera).
+- **El PIN del TPM no llega a una llave** (la objeción de §12): son llamadas aparte, y
+  sin los plugins de tokens de cryptsetup, que los probarían todos con el mismo PIN.
+- **Mismas opciones de medición que gpt-auto** (`tpm2-measure-pcr`,
+  `tpm2-measure-keyslot-nvpcr`): el PCR 15 se mide también con la llave.
+- **`password-cache=no`** con la llave: un PIN erróneo guardado se reenviaría solo al
+  reintentar y gastaría sus intentos.
+- Tras el segundo fallo el script no termina hasta abrir el disco: si terminara, la
+  unidad volvería a pedir el PIN. Solo si no puede ni empezar (falta un programa)
+  sigue el desbloqueo de gpt-auto.
+- **Sin PIN inscrito es un estado normal**: se asocia desde CachyOS ya arrancado (§18),
+  así que en el primer arranque no hay, y puede no hacerse nunca. Llaves inscritas hay
+  siempre (el usuario). Sin token `systemd-tpm2`, todo pide directamente la llave: el
+  arranque (lo mira en el JSON de la cabecera LUKS2), el live y PAM (§17). El
+  instalador y el rescate ya no exigen ese token (sustituye a §12 y §13).
+- Los dos fallos son por arranque: al reiniciar se puede volver a escribir el PIN. El
+  límite total es el del TPM.
+
+## 20. `setup-pin`: poner o cambiar el PIN del disco (2026-12-26)
+
+Decisión del usuario; sustituye a *Restablecer PIN del TPM* del live (§13). El instalador
+lo deja en `/usr/local/bin/setup-pin` y se ejecuta a mano tras instalar.
+
+- Inscribe el TPM2 con un PIN en la cabecera LUKS2 de la raíz, desbloqueando con una
+  llave FIDO2, y **solo entonces** borra la ranura TPM2 anterior, si hay:
+
+  ```
+  systemd-cryptenroll --unlock-fido2-device=auto \
+      --tpm2-device=auto --tpm2-with-pin=yes --tpm2-pcrs=0+2+3+5+6+7 \
+      --tpm2-public-key= --tpm2-pcrlock= \
+      --tpm2-argon2id-memory=256M --tpm2-argon2id-iter-time=500ms \
+      --wipe-slot=tpm2 <partición LUKS2>
+  ```
+
+- **Ligado a los PCR `0+2+3+5+6+7`** del arranque en curso si Secure Boot está activo y
+  verificando con nuestra `db` (§18). Si no, avisa y, solo escribiendo `si`, lo inscribe
+  sin PCR: sirve para la VM.
+- Exige una sola llave conectada. Al acabar prueba el PIN nuevo, un solo intento.
+- No puede comprobar que se arrancó con rEFInd: si se arrancó de otra forma, los PCR
+  podrían ser otros. En ese caso se entra con una llave y se repite.
+- Añade `jq` al `pacstrap`.

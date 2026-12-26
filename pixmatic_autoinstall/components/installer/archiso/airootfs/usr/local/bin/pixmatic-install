@@ -84,6 +84,11 @@ uki="EFI/BOOT/BOOTX64.EFI"            # relativa a la ESP; es la ruta que carga 
 auth_pkg="/usr/local/share/pixmatic/packages/pixmatic-auth.pkg.tar.zst"
 # Hook de mkinitcpio que firma la UKI con la db propia (decisiones §18)
 sign_hook="/usr/local/share/pixmatic/secureboot-sign"
+# Desbloqueo de la raíz con PIN o llave FIDO2 en el initramfs (decisiones §19):
+# el script y, con .install, su hook de mkinitcpio
+unlock="/usr/local/share/pixmatic/unlock-root"
+# Para poner el PIN del disco, en el sistema ya instalado (decisiones §20)
+setup_pin="/usr/local/share/pixmatic/setup-pin"
 mapper="${pixmatic_root_mapper}"      # nombre que usa gpt-auto para la raíz LUKS
 opts="noatime,compress=zstd:1"        # montaje de btrfs (Calamares en NVMe, NCI en SSD)
 
@@ -108,9 +113,10 @@ pkgs=(
     # Desbloqueo del LUKS en el initramfs (decisiones §12): systemd y
     # sd-encrypt cargan estas bibliotecas con dlopen solo si están
     # instaladas (no son dependencias de systemd ni de cryptsetup). tpm2-tss
-    # para el TPM2 (lo que usa gpt-auto al arrancar); libfido2 para las
-    # llaves FIDO2 (systemd-cryptenroll, crypttab)
+    # para el TPM2; libfido2 para las llaves FIDO2 (también al arrancar, §19)
     tpm2-tss libfido2
+    # setup-pin (decisiones §20)
+    jq
     # NCI: snapper sin configurar; lo configura cachyos-snapper-support, si
     # está a true en additional_packages (grupo "Snapper", paso 11);
     # sin btrfs-assistant (GUI Qt6; snapper y btrfs-progs bastan, decisiones §3)
@@ -215,10 +221,12 @@ EOF
 [[ -d /sys/firmware/efi ]] || die "UEFI only"
 [[ -r ${auth_pkg} ]] || die "missing ${auth_pkg}"
 [[ -r ${sign_hook} ]] || die "missing ${sign_hook}"
+[[ -r ${unlock} && -r ${unlock}.install ]] || die "missing ${unlock} or its .install"
+[[ -r ${setup_pin} ]] || die "missing ${setup_pin}"
 [[ -r ${pixmatic_sb_dir}/db.luks && -r ${pixmatic_sb_dir}/db.pem ]] \
     || die "missing the Secure Boot keys in ${pixmatic_sb_dir}"
 # Disco: se busca por el GUID de su GPT (disk.sh). Tiene que estar
-# preparado (ESP + LUKS2 con TPM2 y allow-discards): fija ${pixmatic_esp} y ${pixmatic_luks}
+# preparado (ESP + LUKS2 con allow-discards): fija ${pixmatic_esp} y ${pixmatic_luks}
 disk="$(pixmatic_find_disk)"
 pixmatic_disk_check "${disk}"
 esp="${pixmatic_esp}"
@@ -263,10 +271,10 @@ fi
 # El mapper de la raíz, por si quedó abierto sin estar ya ligado al disco
 [[ ${reuse} == true ]] || cryptsetup close "${mapper}" 2> /dev/null || true
 
-# Intervención: TPM2 + PIN (si falla, llave FIDO2) y, después, la llave de la
-# clave de Secure Boot. Al principio, para que el resto vaya desatendido; abrir no
-# escribe nada en el disco. Las opciones persistentes de la cabecera
-# (allow-discards, sin workqueues) se aplican solas.
+# Intervención: TPM2 + PIN (si falla o está ligado a PCR, llave FIDO2) y,
+# después, la llave de la clave de Secure Boot. Al principio, para que el
+# resto vaya desatendido; abrir no escribe nada en el disco. Las opciones
+# persistentes de la cabecera (allow-discards, sin workqueues) se aplican solas.
 if [[ ${reuse} == true ]]; then
     echo "${luks} is already unlocked"
 else
@@ -277,7 +285,8 @@ fi
     || die "/dev/mapper/${mapper} does not support discard"
 
 # Clave db de Secure Boot (decisiones §18), antes de formatear: sin ella el
-# sistema no se puede firmar. Queda en /run hasta que esté montado el LUKS.
+# sistema no se puede firmar. Si se entró en el live con una llave, db.luks ya
+# está abierto y no se pide nada. Queda en /run hasta que esté montado el LUKS.
 step "Opening the Secure Boot signing key"
 trap 'pixmatic_sb_cleanup || true' EXIT
 pixmatic_sb_load || die "no Secure Boot signing key; nothing has been written to ${disk}"
@@ -401,11 +410,14 @@ printf 'KEYMAP=%s\nXKBLAYOUT=%s\nXKBMODEL=pc105\n' "${console_keymap}" "${xkbmap
 
 # HOOKS en un drop-in, sin editar mkinitcpio.conf (del paquete). keyboard
 # antes de autodetect (como NCI), sin kms y plymouth solo si se instala (como
-# Calamares, Cal §20)
+# Calamares, Cal §20). pixmatic-unlock es nuestro (decisiones §19)
 plymouth_hook=""
 installs plymouth && plymouth_hook="plymouth "
-echo "HOOKS=(base systemd keyboard autodetect microcode modconf block sd-vconsole ${plymouth_hook}sd-encrypt filesystems)" \
+echo "HOOKS=(base systemd keyboard autodetect microcode modconf block sd-vconsole ${plymouth_hook}sd-encrypt pixmatic-unlock filesystems)" \
     > "${mnt}/etc/mkinitcpio.conf.d/90-pixmatic.conf"
+install -Dm755 "${unlock}" "${mnt}/usr/local/lib/pixmatic/unlock-root"
+install -Dm644 "${unlock}.install" "${mnt}/etc/initcpio/install/pixmatic-unlock"
+install -Dm755 "${setup_pin}" "${mnt}/usr/local/bin/setup-pin"
 
 # cmdline completa, sin root= (gpt-auto): mkinitcpio la mete en la UKI. Los
 # parámetros de Calamares (bootloader.conf: quiet nowatchdog; splash si hay
@@ -447,11 +459,9 @@ install -Dm755 "${sign_hook}" "${mnt}/etc/initcpio/post/secureboot-sign"
 pixmatic_sb_cleanup
 
 # Sin /etc/crypttab propio (decisiones §12): gpt-auto desbloquea la raíz
-# (/dev/gpt-auto-root-luks -> mapper "root") con tpm2-device=auto, que pide
-# el PIN del TPM2 y, si falla, una frase (no hay ninguna: con una llave, desde
-# el live). Las
-# opciones persistentes de la cabecera (allow-discards, sin workqueues) se
-# aplican solas.
+# (/dev/gpt-auto-root-luks -> mapper "root"). El hook pixmatic-unlock pide antes
+# el PIN del TPM2 o una llave FIDO2 (decisiones §19). Las opciones persistentes de
+# la cabecera (allow-discards, sin workqueues) se aplican solas.
 
 # Plymouth como Calamares (Cal §18), si se instala: tema (cachyos con GPU
 # AMD; solo si su paquete se instala) y UseSimpledrm=1. Plymouth no lee
@@ -669,7 +679,7 @@ fi
 # autologin.conf de upstream para liveuser en el live) y, con Hyprland, el
 # login de fish en tty1 lanza start-hyprland (el Exec= de hyprland.desktop).
 # Sin "exec": al salir de Hyprland se queda la consola en tty1. La
-# autenticación es el desbloqueo del LUKS2 al arrancar (PIN del TPM2).
+# autenticación es el desbloqueo del LUKS2 al arrancar (PIN del TPM2 o llave).
 install -Dm644 /dev/stdin "${mnt}/etc/systemd/system/getty@tty1.service.d/autologin.conf" <<EOF
 [Service]
 ExecStart=

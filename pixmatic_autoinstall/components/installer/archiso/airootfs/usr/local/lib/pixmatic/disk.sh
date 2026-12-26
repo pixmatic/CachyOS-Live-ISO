@@ -53,13 +53,12 @@ _pixmatic_bad() {  # <mensaje>: error de un disco sin preparar (usa ${disk})
 }
 
 # Comprueba que <disco> es el disco preparado y fija pixmatic_esp y
-# pixmatic_luks. No escribe nada. Con "tpm2-optional" no exige el token
-# TPM2 (para volver a inscribirlo: pixmatic-rescue tpm). Se lee del disco
+# pixmatic_luks. No escribe nada. No exige un PIN inscrito (token TPM2):
+# se asocia desde CachyOS ya arrancado, si se quiere (decisiones §19). Se lee del disco
 # con blkid -p, no de la caché de udev (lsblk puede mostrar datos viejos
 # tras reparticionar).
-pixmatic_disk_check() {  # <disco> [tpm2-optional]
-    local disk="$1" esp luks meta tpm2_optional=false
-    [[ ${2:-} == tpm2-optional ]] && tpm2_optional=true
+pixmatic_disk_check() {  # <disco>
+    local disk="$1" esp luks meta
     pixmatic_esp="" pixmatic_luks=""
     [[ -b ${disk} && $(lsblk -dno TYPE "${disk}") == disk ]] \
         || { echo "ERROR: ${disk}: not found or not a disk" >&2; return 1; }
@@ -74,9 +73,6 @@ pixmatic_disk_check() {  # <disco> [tpm2-optional]
     [[ $(blkid -p -o value -s LABEL "${luks}" || true) == "${pixmatic_luks_label}" ]] \
         || { _pixmatic_bad "LUKS2 label is not ${pixmatic_luks_label}"; return 1; }
     meta="$(cryptsetup luksDump --dump-json-metadata "${luks}")"
-    [[ ${tpm2_optional} == true ]] \
-        || jq -e 'any(.tokens[]; .type == "systemd-tpm2" and .["tpm2-pin"] == true)' <<< "${meta}" > /dev/null \
-        || { _pixmatic_bad "no TPM2 token with PIN in the LUKS2 header"; return 1; }
     # TRIM a través de dm-crypt (decisiones §4): lo guarda la cabecera
     jq -e '.config.flags // [] | index("allow-discards")' <<< "${meta}" > /dev/null \
         || { _pixmatic_bad "the LUKS2 header lacks the allow-discards flag"; return 1; }
@@ -104,9 +100,19 @@ pixmatic_luks_is_open() {  # <partición>
     [[ $(lsblk -lnpo NAME,TYPE "$1" | awk '$2 == "crypt" { print $1 }') == "/dev/mapper/${pixmatic_root_mapper}" ]]
 }
 
+# El PIN del TPM2 puede abrir <partición o cabecera> desde el live: hay token
+# TPM2 y ninguno está ligado a PCR. Los del live nunca son los de CachyOS
+# (decisiones §18): con el PIN ligado, ni el correcto abriría.
+pixmatic_tpm2_usable() {  # <partición o fichero>
+    cryptsetup luksDump --dump-json-metadata "$1" \
+        | jq -e '[.tokens[] | select(.type == "systemd-tpm2")]
+                 | length > 0 and all(.[]; ((.["tpm2-pcrs"] // []) + (.tpm2_pubkey_pcrs // [])) == []
+                                           and (.tpm2_pcrlock // false) == false)' > /dev/null
+}
+
 # Abre el LUKS2 <partición> como /dev/mapper/<nombre>, siempre con
-# intervención del usuario: TPM2 + PIN; si falla, una llave FIDO2 (PIN y
-# toque); si falla, la clave de recuperación, solo si hay una inscrita (el
+# intervención del usuario: TPM2 + PIN, salvo si está ligado a PCR;
+# si falla, una llave FIDO2 (PIN y toque); si falla, la clave de recuperación, solo si hay una inscrita (el
 # script de preparación ya no la crea, decisiones §17). Las opciones persistentes de la
 # cabecera (allow-discards, sin workqueues) se aplican solas. --token-only
 # con --token-type: cryptsetup pide el PIN de ese tipo de token y no pasa a
@@ -119,7 +125,9 @@ pixmatic_luks_open() {  # <partición o fichero> <nombre> [opciones de cryptsetu
     shift 2
     types=" $(cryptsetup luksDump --dump-json-metadata "${part}" \
         | jq -r '[.tokens[].type] | unique | join(" ")') "
-    if [[ ${types} == *" systemd-tpm2 "* ]]; then
+    if [[ ${types} == *" systemd-tpm2 "* ]] && ! pixmatic_tpm2_usable "${part}"; then
+        echo "The TPM2 PIN of ${part} is bound to the PCRs of the installed system: it does not work here"
+    elif [[ ${types} == *" systemd-tpm2 "* ]]; then
         echo "Unlocking ${part} with the TPM2: enter the PIN"
         cryptsetup open "$@" --token-only --token-type systemd-tpm2 "${part}" "${name}" && return 0
         echo "WARNING: TPM2 unlock failed"

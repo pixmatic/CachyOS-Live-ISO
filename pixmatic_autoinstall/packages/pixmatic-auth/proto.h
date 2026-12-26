@@ -20,14 +20,16 @@ enum pixmatic_status {
     PIXMATIC_UNAVAILABLE = 3, /* sin TPM, sin llave inscrita, error... */
     PIXMATIC_DENIED = 4,      /* petición no válida o usuario no autorizado */
     PIXMATIC_SEVERAL_KEYS = 5, /* más de una llave conectada: no se ha intentado */
+    PIXMATIC_NOT_ENROLLED = 6, /* consulta: no hay ningún PIN inscrito */
 };
 
 struct pixmatic_request {
     uint32_t version;
     uint32_t method;
     uint32_t uid;     /* usuario que se autentica */
-    /* 1..PIXMATIC_PIN_MAX; el PIN va sin NUL final. 0, solo con FIDO2:
-     * consulta si hay una llave (y solo una) conectada, sin probar nada */
+    /* 1..PIXMATIC_PIN_MAX; el PIN va sin NUL final. 0: consulta, sin
+     * probar nada; con FIDO2, si hay una llave (y solo una) conectada; con
+     * TPM2, si hay un PIN inscrito */
     uint32_t pin_len;
     char pin[PIXMATIC_PIN_MAX];
 };

@@ -9,10 +9,13 @@
 #   - El PIN del disco (TPM2) o una llave FIDO2 que abran el LUKS2 del sistema,
 #     que se queda abierto para instalar o rescatar. Solo si es el disco de
 #     siempre: cualquiera puede preparar otro con el mismo GUID y su propio PIN
-#     o llave. Su clave maestra tiene que ser la de la huella que build.sh deja
-#     en la ISO (disk.digest).
+#     o llave. Con el PIN ligado a PCR, solo la llave: los del live son otros
+#     y ni el PIN correcto abriría. Su clave maestra tiene que ser la
+#     de la huella que build.sh deja en la ISO (disk.digest).
 #   - Si ese disco no está, ha cambiado o tiene la cabecera dañada, una llave
 #     FIDO2 que abra el db.luks de la ISO.
+# Con una llave quedan abiertos los dos, con un solo PIN y dos toques: el
+# instalador ya no pide nada.
 #
 # Un PIN erróneo gasta uno de los intentos del TPM, que comparte con el
 # arranque: nunca se reintenta solo y, tras ${max_pin_fails} fallos, solo llaves.
@@ -23,10 +26,11 @@ trap : INT
 trap '' QUIT TSTP HUP
 
 . /usr/local/lib/pixmatic/disk.sh || exit 1
+. /usr/local/lib/pixmatic/secureboot.sh || exit 1
 
 [[ ${EUID} -eq 0 ]] || { echo "ERROR: Run as root" >&2; exit 1; }
 
-keys="/usr/local/share/pixmatic/secureboot"
+keys="${pixmatic_sb_dir}"
 work="$(mktemp -d /run/pixmatic-gate.XXXXXX)" || exit 1
 trap 'rm -rf "${work}"' EXIT
 header="${work}/header"
@@ -41,7 +45,7 @@ find_disk() {
     local disk expected
     luks=""
     disk="$(pixmatic_find_disk)" || return 1
-    pixmatic_disk_check "${disk}" tpm2-optional || return 1
+    pixmatic_disk_check "${disk}" || return 1
     rm -f "${header}"
     cryptsetup luksHeaderBackup "${pixmatic_luks}" --header-backup-file "${header}" || return 1
     expected="$(cat "${keys}/disk.digest" 2> /dev/null)"
@@ -67,9 +71,15 @@ try_pin() {  # <PIN>
     printf '%s\n' "$1" | open_disk systemd-tpm2
 }
 
+# Queda abierto para el instalador (pixmatic_sb_load)
+open_db() {  # <PIN de la llave>
+    printf '%s\n' "$1" | cryptsetup open --readonly --tries 1 --token-only \
+        --token-type systemd-fido2 "${keys}/db.luks" "${pixmatic_sb_mapper}"
+}
+
 # Una sola llave: con varias, el PIN iría a cualquiera y gastaría sus intentos
 try_key() {
-    local n
+    local n pin
     if [[ -z ${luks} ]] && ! has_token "${keys}/db.luks"; then
         # Claves de prueba (test-keys.sh): db.luks se abre con una frase
         cryptsetup open --test-passphrase --tries 1 "${keys}/db.luks"
@@ -80,13 +90,24 @@ try_key() {
         echo "Tiene que haber UNA llave FIDO2 conectada (hay ${n})."
         return 1
     fi
-    echo "Escribe el PIN de la llave y tócala cuando parpadee."
-    if [[ -n ${luks} ]]; then
-        open_disk systemd-fido2
-    else
-        cryptsetup open --test-passphrase --tries 1 --token-only \
-            --token-type systemd-fido2 "${keys}/db.luks"
+    read -rsp "PIN de la llave: " pin || pin=""
+    echo
+    [[ -n ${pin} ]] || return 1
+    if [[ -z ${luks} ]]; then
+        echo "Toca la llave cuando parpadee."
+        open_db "${pin}"
+        return
     fi
+    echo "Toca la llave cuando parpadee (disco del sistema)."
+    printf '%s\n' "${pin}" | open_disk systemd-fido2 || return 1
+    # Con el mismo PIN, también la clave de firma, para que el instalador no
+    # vuelva a pedir la llave. Es otra credencial: exige otro toque. Si falla, ya
+    # la pedirá él.
+    if has_token "${keys}/db.luks" systemd-fido2; then
+        echo "Tócala otra vez (clave de firma, para instalar)."
+        open_db "${pin}" || echo "No se ha abierto la clave de firma: se pedirá al instalar."
+    fi
+    return 0
 }
 
 # Sin los mensajes de arranque de systemd encima de la pregunta
@@ -100,12 +121,15 @@ if ! find_disk; then
     echo
     echo "No se puede comprobar el PIN con el disco del sistema (motivo arriba)."
     echo "Usa una llave FIDO2."
+elif has_token "${header}" systemd-tpm2 && ! pixmatic_tpm2_usable "${header}"; then
+    echo "El PIN del disco está ligado al arranque de CachyOS y aquí no vale."
+    echo "Usa una llave FIDO2."
 fi
 
 while true; do
     echo
     pin=""
-    if [[ -n ${luks} ]] && (( pin_fails < max_pin_fails )) && has_token "${header}" systemd-tpm2; then
+    if [[ -n ${luks} ]] && (( pin_fails < max_pin_fails )) && pixmatic_tpm2_usable "${header}"; then
         read -rsp "PIN del disco (Intro en blanco: llave FIDO2): " pin
         rc=$?
         echo

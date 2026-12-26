@@ -1,0 +1,66 @@
+#!/bin/sh
+#
+# pixmatic-install: desbloqueo de la raíz en el initramfs con el PIN del TPM2
+# o una llave FIDO2 (decisiones §19). Es el ExecStartPre de
+# systemd-cryptsetup@root.service, que genera gpt-auto. Si abre el disco, esa
+# unidad lo encuentra abierto y termina bien. sh de busybox: no hay bash.
+#
+# - Intro en blanco: llave FIDO2. Cada PIN escrito es un solo intento del TPM.
+# - Tras ${max_fails} fallos del PIN, solo la llave. Desde ahí no se sale sin
+#   abrir el disco: si se saliera, la unidad volvería a pedir el PIN del TPM.
+# - Sin PIN inscrito en la cabecera, directamente la llave.
+# - El PIN del TPM nunca llega a una llave (gastaría sus intentos): cada método
+#   es una llamada aparte, y con las opciones de medición (las mismas que pone
+#   gpt-auto) systemd-cryptsetup no usa los plugins de tokens, que los
+#   probarían todos con el mismo PIN. La variable de abajo lo asegura.
+
+device="/dev/gpt-auto-root-luks"
+cryptsetup="/usr/lib/systemd/systemd-cryptsetup"
+measure="tpm2-measure-pcr=yes,tpm2-measure-keyslot-nvpcr=yes"
+max_fails=2
+export SYSTEMD_CRYPTSETUP_USE_TOKEN_MODULE=0
+
+say() {
+    echo "$*" > /dev/console
+    if command -v plymouth > /dev/null && plymouth --ping; then
+        plymouth display-message --text="$*"
+    fi
+}
+
+# Sin lo necesario, y antes de pedir nada: que siga la unidad, como sin este paso
+command -v systemd-ask-password > /dev/null && [ -x "${cryptsetup}" ] && [ -e "${device}" ] || exit 1
+
+fails=0
+notice=""
+# Sin PIN inscrito (p. ej. en el primer arranque), solo la llave. Los tokens
+# están en el JSON de la cabecera LUKS2, en claro desde el byte 4096.
+dd if="${device}" bs=4096 skip=1 count=255 2> /dev/null | grep -q '"systemd-tpm2"' \
+    || fails="${max_fails}"
+while true; do
+    pin=""
+    if [ "${fails}" -lt "${max_fails}" ]; then
+        # Si la pregunta falla o se cancela, como Intro en blanco: la llave
+        pin="$(systemd-ask-password --timeout=0 --emoji=no \
+            "${notice}PIN del disco (Intro: llave FIDO2):")" || pin=""
+    fi
+    if [ -n "${pin}" ]; then
+        # headless: solo este PIN, sin volver a preguntar
+        PIN="${pin}" "${cryptsetup}" attach root "${device}" - \
+            "tpm2-device=auto,headless=true,${measure}" && exit 0
+        fails=$((fails + 1))
+        if [ "${fails}" -lt "${max_fails}" ]; then
+            notice="PIN no válido (queda $((max_fails - fails))). "
+        else
+            say "PIN no válido. Ya solo vale una llave FIDO2."
+        fi
+    else
+        # Pide el PIN de la llave (solo si es una de las inscritas) y, si no hay
+        # ninguna conectada, espera. Sin caché: reenviaría un PIN erróneo.
+        say "Conecta una llave FIDO2, escribe su PIN y tócala cuando parpadee."
+        "${cryptsetup}" attach root "${device}" - \
+            "fido2-device=auto,password-cache=no,${measure}" && exit 0
+        say "La llave no ha abierto el disco. Si está bloqueada, desconéctala y vuelve a conectarla."
+        notice=""
+        sleep 3
+    fi
+done

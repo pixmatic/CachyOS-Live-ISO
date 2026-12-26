@@ -8,14 +8,10 @@
 #   - Iniciar instalación: buscar el disco por el GUID de su GPT,
 #     comprobar que está preparado, confirmar el formateo de
 #     su ESP y su LUKS y ejecutar "pixmatic-install" (que pide el PIN del
-#     TPM). Al terminar bien: apagar, reiniciar o salir a la consola. Si
-#     falla, sale a la consola.
+#     TPM o, si está ligado a PCR, una llave). Al terminar bien:
+#     apagar, reiniciar o salir a la consola. Si falla, sale a la consola.
 #   - Editar configuración: nano sobre settings.jsonc; al cerrarlo se valida y
 #     se vuelve al menú.
-#   - Restablecer PIN del TPM: "pixmatic-rescue tpm" sobre ese mismo disco
-#     (inscribe de nuevo el TPM2 con un PIN nuevo, desbloqueando con una
-#     llave FIDO2, y borra el slot TPM2 anterior). Para cuando se restablece
-#     o se cambia el TPM y el PIN deja de abrir el LUKS.
 #   - Regenerar y firmar la UKI: "pixmatic-rescue uki" (decisiones §18). Para
 #     cuando la firma falló en una actualización o la UKI no arranca.
 #   - Consola en CachyOS instalado: "pixmatic-rescue shell", un shell en
@@ -35,6 +31,7 @@ lock="/run/pixmatic-install.lock"
 
 # Disco configurado y comprobación de que está preparado (decisiones §12)
 . /usr/local/lib/pixmatic/disk.sh
+. /usr/local/lib/pixmatic/secureboot.sh
 
 # Ctrl+C corta el instalador (vuelve a su acción por defecto en los hijos) pero
 # no el menú
@@ -59,10 +56,9 @@ to_console() {
 # settings.jsonc sin las líneas de comentario, como lo lee pixmatic-install
 config_ok() { grep -Ev '^[[:space:]]*//' "${config}" 2> /dev/null | jq -e 'type == "object"' &> /dev/null; }
 
-# Disco del sistema (por su GUID), comprobado (preparado con ESP y LUKS2; con
-# "tpm2-optional", aunque no tenga token TPM2). Si no vale, muestra el
-# motivo y devuelve 1. Lo deja en ${disk}.
-checked_disk() {  # <título> [tpm2-optional]
+# Disco del sistema (por su GUID), comprobado (preparado con ESP y LUKS2). Si no
+# vale, muestra el motivo y devuelve 1. Lo deja en ${disk}.
+checked_disk() {  # <título>
     local err
     if ! config_ok; then
         dlg --title "Configuración no válida" --msgbox \
@@ -70,7 +66,7 @@ checked_disk() {  # <título> [tpm2-optional]
         return 1
     fi
     if ! disk="$(pixmatic_find_disk 2>&1)" \
-            || ! err="$(pixmatic_disk_check "${disk}" "${2:-}" 2>&1)"; then
+            || ! err="$(pixmatic_disk_check "${disk}" 2>&1)"; then
         [[ -n ${err:-} ]] || err="${disk}"
         dlg --title "$1: disco no válido" --cr-wrap --no-collapse --msgbox \
             "No se puede usar el disco del sistema:\n\n${err}" 0 0
@@ -107,32 +103,12 @@ take_lock() {
 }
 
 # Rescate del sistema instalado en el disco preparado
-# (pixmatic-rescue tpm|uki|shell). Al terminar (bien o mal) se vuelve al menú.
-rescue() {  # tpm | uki | shell
+# (pixmatic-rescue uki|shell). Al terminar (bien o mal) se vuelve al menú.
+rescue() {  # uki | shell
     local action="$1" title rc disk
-    if [[ ${action} == tpm ]]; then
-        title="Restablecer PIN del TPM"
-        checked_disk "${title}" tpm2-optional || return
-        dlg --title "${title}" --defaultno --cr-wrap --no-collapse \
-            --yes-label "Restablecer" --no-label "Cancelar" --yesno \
-"Se inscribirá de nuevo el TPM2 en el LUKS2 de:
-
-  ${disk}
-
-con un PIN nuevo y se BORRARÁ el slot TPM2 anterior (el PIN
-actual dejará de valer). Hace falta UNA llave FIDO2 conectada
-(su PIN y un toque) para desbloquear el LUKS. Las llaves
-FIDO2 no cambian.
-
-Con Secure Boot activo, el PIN quedará ligado a los PCR de este
-arranque. Después hay que rehacer la copia de la cabecera LUKS.
-
-¿Continuar?" 0 0 || return
-    else
-        title="Consola en CachyOS instalado"
-        [[ ${action} != uki ]] || title="Regenerar y firmar la UKI"
-        checked_disk "${title}" || return
-    fi
+    title="Consola en CachyOS instalado"
+    [[ ${action} != uki ]] || title="Regenerar y firmar la UKI"
+    checked_disk "${title}" || return
 
     take_lock || return
     clear
@@ -144,13 +120,18 @@ arranque. Después hay que rehacer la copia de la cabecera LUKS.
 }
 
 start_install() {
-    local disk choice parts
+    local disk choice parts ask
     checked_disk "Instalación" || return
 
     # Particiones del disco (y lo que haya dentro, p. ej. el LUKS abierto),
     # con su tipo GPT. Árbol en ASCII (-i) para la consola; se quita la fila
     # del propio disco.
     parts="$(lsblk -i -o NAME,SIZE,FSTYPE,LABEL,PARTTYPENAME "${disk}" | sed '2d')"
+
+    ask="Al empezar se pedirá una llave FIDO2; el resto es automático."
+    if [[ -e /dev/mapper/${pixmatic_root_mapper} && -e /dev/mapper/${pixmatic_sb_mapper} ]]; then
+        ask="No se pedirá nada más: el disco y la clave de firma ya están abiertos."
+    fi
 
     dlg --title "Confirmar formateo" --defaultno --cr-wrap --no-collapse \
         --yes-label "Formatear e instalar" --no-label "Cancelar" --yesno \
@@ -167,8 +148,7 @@ La tabla de particiones y la cabecera LUKS no se tocan.
 
 ${parts}
 
-Al empezar se pedirá una llave FIDO2 para la clave de Secure Boot (y,
-si el disco ya no está abierto, su PIN); el resto es automático.
+${ask}
 
 ¿Continuar con la instalación?" 0 0 || return
 
@@ -187,7 +167,7 @@ si el disco ya no está abierto, su PIN); el resto es automático.
     read -rp $'\nPulsa Intro para continuar. '
     while true; do
         choice="$(dlg --stdout --title "Instalación terminada" --no-cancel \
-                      --menu "La instalación ha terminado. Retira el medio de instalación antes de arrancar el sistema instalado." 13 64 3 \
+                      --menu "La instalación ha terminado. Retira el medio de instalación antes de arrancar el sistema instalado.\n\nPara poner el PIN del disco, ejecuta setup-pin en CachyOS." 15 64 3 \
                       reboot   "Reiniciar" \
                       poweroff "Apagar" \
                       console  "Salir a la consola")" || continue   # Esc: se queda
@@ -201,10 +181,9 @@ si el disco ya no está abierto, su PIN); el resto es automático.
 
 while true; do
     choice="$(dlg --stdout --title "Instalador" --no-cancel \
-                  --menu "¿Qué quieres hacer?" 17 60 8 \
+                  --menu "¿Qué quieres hacer?" 16 60 7 \
                   install  "Iniciar instalación" \
                   edit     "Editar configuración" \
-                  tpm      "Restablecer PIN del TPM" \
                   uki      "Regenerar y firmar la UKI" \
                   shell    "Consola en CachyOS instalado (chroot)" \
                   console  "Consola del live (salir del menú)" \
@@ -213,7 +192,7 @@ while true; do
     case "${choice}" in
         install) start_install ;;
         edit) edit_config ;;
-        tpm|uki|shell) rescue "${choice}" ;;
+        uki|shell) rescue "${choice}" ;;
         console) to_console ;;
         reboot) clear; systemctl reboot; exit 0 ;;
         poweroff) clear; systemctl poweroff; exit 0 ;;

@@ -125,7 +125,13 @@ int pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc, const char **ar
     bool empty;
     enum pixmatic_status status;
 
-    if (o.method[PIXMATIC_TPM2]) {
+    /* Sin ningún PIN inscrito, directamente la llave. Si la consulta falla, se
+     * pregunta igual. */
+    bool ask_tpm = o.method[PIXMATIC_TPM2];
+    if (ask_tpm && o.method[PIXMATIC_FIDO2])
+        ask_tpm = ask_service(pamh, &o, PIXMATIC_TPM2, uid, "") != PIXMATIC_NOT_ENROLLED;
+
+    if (ask_tpm) {
         const char *prompt = o.method[PIXMATIC_FIDO2] ? "PIN del TPM (Intro: usar llave): " : "PIN del TPM: ";
         for (int i = 0; i < o.tries; i++) {
             r = try_pin(pamh, &o, PIXMATIC_TPM2, uid, notice, prompt, &empty, &status);
@@ -149,7 +155,7 @@ int pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc, const char **ar
     /* Con varias llaves, terminar sin llegar a pedir el PIN. Solo si antes se
      * ha preguntado por el TPM: fallar sin ninguna pregunta dejaría a hyprlock
      * reintentando sin parar. El servicio lo vuelve a comprobar con el PIN. */
-    if (o.method[PIXMATIC_TPM2] && o.method[PIXMATIC_FIDO2]
+    if (ask_tpm && o.method[PIXMATIC_FIDO2]
         && ask_service(pamh, &o, PIXMATIC_FIDO2, uid, "") == PIXMATIC_SEVERAL_KEYS) {
         pam_error(pamh, "%sHay varias llaves: conecta una sola.", notice);
         return PAM_AUTH_ERR;

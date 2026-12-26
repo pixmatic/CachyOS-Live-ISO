@@ -111,7 +111,8 @@ Notas:
   `/etc/profile.d/pixmatic-menu.sh`), `settings.jsonc`, sus permisos y los
   paquetes que necesita en el live (`packages.add`: `arch-install-scripts`,
   `chwd`, `jq`, `dialog`, `sbsigntools` y las herramientas de disco). Lleva
-  también `db.luks` y `db.pem` (`secureboot.list`) y el hook que firma la UKI
+  también `db.luks` y `db.pem` (`secureboot.list`), el desbloqueo de la raíz con PIN o
+  llave (`unlock-root`, decisiones §19), `setup-pin` (§20) y el hook que firma la UKI
   ([decisiones.md §18](decisiones.md#18-secure-boot-con-claves-propias-2026-12-26)):
   **la ISO no se publica**.
 - **`profiles/cli`** (incluye `installer` y `secureboot`): live de consola mínimo.
@@ -233,8 +234,7 @@ en tty1 y al entrar por SSH;
 [decisiones.md §10](decisiones.md#10-menú-del-live-2026-11-17)): instalar
 (elegir disco de la lista y confirmar el borrado; al terminar, reiniciar,
 apagar o consola), editar `settings.jsonc` (`/etc/pixmatic/settings.jsonc`,
-con sus comentarios), restablecer el PIN del TPM
-([decisiones.md §13](decisiones.md#13-restablecer-el-pin-del-tpm-desde-el-live-2026-12-22)),
+con sus comentarios),
 regenerar y firmar la UKI (§18)
 o abrir una consola en un sistema ya instalado (`pixmatic-rescue`,
 [decisiones.md §11](decisiones.md#11-rescate-desde-el-live-2026-11-22)),

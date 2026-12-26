@@ -37,6 +37,8 @@ new_luks() {  # <fichero> <opciones de systemd-cryptenroll...>
 NEWPIN=2468 new_luks "${work}/pin.img" --tpm2-with-pin=yes \
     --tpm2-argon2id-memory=64M --tpm2-argon2id-iterations=1
 new_luks "${work}/nopin.img" --tpm2-with-pin=no
+new_luks "${work}/none.img" --tpm2-with-pin=no
+systemd-cryptenroll --wipe-slot=tpm2 "${work}/none.img" > /dev/null
 
 config() {  # <imagen> [líneas...]
     local img="$1"; shift
@@ -135,6 +137,14 @@ check "a la mitad del límite del TPM, para"   FAIL tpm  '2468\n' "bloqueado"
 reset
 config nopin.img
 check "token sin PIN: no vale cualquier texto" FAIL tpm '1111\n' "no disponible"
+for img in none.img nopin.img; do
+    config "${img}"
+    check "${img}: sin PIN inscrito, directamente la llave" FAIL both '1234\n' "PIN de la llave"
+    [[ ${out_last} != *"PIN del TPM"* ]] && echo "ok    sin preguntar el PIN del TPM" || { echo "FAIL  pregunta el PIN"; failed=1; }
+done
+echo 2 > "${TEST_KEYS}"
+check "sin PIN y dos llaves: pregunta y no la prueba" FAIL both '1234\n' "varias llaves"
+echo 0 > "${TEST_KEYS}"
 config pin.img; sed -i 's/^user=.*/user=nobody/' "${work}/auth.conf"
 check "usuario distinto del configurado"      FAIL tpm  '2468\n'
 sed -i 's/^user=.*/user=/' "${work}/auth.conf"

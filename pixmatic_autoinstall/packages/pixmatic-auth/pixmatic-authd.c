@@ -304,6 +304,7 @@ static bool token_requires_pin(struct crypt_device *cd, int id, enum pixmatic_me
     return ok;
 }
 
+/* Con pin_len 0 no prueba nada: solo dice si hay algún token de ese método */
 static enum pixmatic_status check_tokens(enum pixmatic_method method, const char *pin, size_t pin_len) {
     struct crypt_device *cd = NULL;
     enum pixmatic_status status = PIXMATIC_UNAVAILABLE;
@@ -321,6 +322,8 @@ static enum pixmatic_status check_tokens(enum pixmatic_method method, const char
         goto out;
     }
 
+    if (pin_len == 0)
+        status = PIXMATIC_NOT_ENROLLED;
     int max = crypt_token_max(CRYPT_LUKS2);
     for (int id = 0; id < max; id++) {
         const char *type = NULL;
@@ -328,6 +331,10 @@ static enum pixmatic_status check_tokens(enum pixmatic_method method, const char
         if (info == CRYPT_TOKEN_INACTIVE || info == CRYPT_TOKEN_INVALID || !type
             || strcmp(type, token_type[method]) || !token_requires_pin(cd, id, method))
             continue;
+        if (pin_len == 0) {
+            status = PIXMATIC_OK;
+            break;
+        }
 
         /* Sin nombre de volumen: solo comprueba, no activa nada */
         r = crypt_activate_by_token_pin(cd, NULL, token_type[method], id, pin, pin_len, NULL, 0);
@@ -357,7 +364,7 @@ static enum pixmatic_status handle(struct pixmatic_request *req, ssize_t len) {
     }
     size_t header = offsetof(struct pixmatic_request, pin);
     if (len < (ssize_t)header || req->version != PIXMATIC_VERSION || req->method > PIXMATIC_FIDO2
-        || (req->pin_len < 1 && req->method != PIXMATIC_FIDO2) || req->pin_len > PIXMATIC_PIN_MAX || (size_t)len != header + req->pin_len
+        || req->pin_len > PIXMATIC_PIN_MAX || (size_t)len != header + req->pin_len
         || memchr(req->pin, '\0', req->pin_len)) {
         log_warn("invalid request from uid %u", peer.uid);
         return PIXMATIC_DENIED;
@@ -374,7 +381,7 @@ static enum pixmatic_status handle(struct pixmatic_request *req, ssize_t len) {
 
     enum pixmatic_method method = req->method;
     if (req->pin_len == 0)
-        return single_key();
+        return method == PIXMATIC_FIDO2 ? single_key() : check_tokens(method, NULL, 0);
     if (method == PIXMATIC_FIDO2) {
         pthread_t thread;
         if (pthread_create(&thread, NULL, watch_client, NULL) != 0)

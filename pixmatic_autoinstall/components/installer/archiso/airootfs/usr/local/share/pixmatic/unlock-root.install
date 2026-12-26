@@ -1,0 +1,22 @@
+#!/bin/bash
+#
+# pixmatic-install: hook de mkinitcpio (/etc/initcpio/install/pixmatic-unlock)
+# que mete en el initramfs el desbloqueo con PIN o llave (decisiones §19). Va
+# detrás de "systemd" (add_systemd_drop_in) y "sd-encrypt".
+
+build() {
+    add_binary systemd-ask-password
+    add_file /usr/local/lib/pixmatic/unlock-root /usr/lib/pixmatic/unlock-root 755
+    # "-": si falla, sigue el desbloqueo de gpt-auto (solo el PIN del TPM2)
+    add_systemd_drop_in systemd-cryptsetup@root.service pixmatic <<'EOF'
+[Service]
+ExecStartPre=-/usr/lib/pixmatic/unlock-root
+EOF
+}
+
+help() {
+    cat <<'EOF'
+Unlocks the root LUKS2 volume with the TPM2 PIN or, on an empty PIN or after two
+failures, with a FIDO2 key.
+EOF
+}
