@@ -33,11 +33,15 @@ perfil vacío produce la ISO oficial de escritorio. Detalle en
   `util-iso.sh` en la copia (nombre fijo de la ISO; sin falso aviso de error
   al terminar). No cambian el contenido de la ISO.
 - `profiles/cli/` — perfil de la ISO de consola mínima: `packages.x86_64`,
-  `archiso/` (overlay: `pacman.conf` con repos x86-64-v3, systemd-boot,
+  `archiso/` (overlay: `pacman.conf` con repos x86-64-v3, cmdline,
   motd, SSH, teclado…), `remove.list`, `profiledef.append.sh`,
   `prepare_profile.sh` (sustituye al de upstream, específico del escritorio)
   con sus referencias de vigilancia (`prepare_profile.upstream`,
-  `pacman.conf.upstream`) y `components.list` (incluye `installer`).
+  `pacman.conf.upstream`) y `components.list` (incluye `installer` y
+  `secureboot`).
+- `test-keys.sh` — claves de Secure Boot de prueba, para VM.
+- `components/secureboot/` — arranque con una UKI (firmada con `build.sh -s`) y
+  squashfs verificado; nunca da una consola en el initramfs.
 - `components/installer/` — el instalador propio, reutilizable por cualquier
   perfil:
   - `archiso/airootfs/usr/local/bin/pixmatic-install` — el instalador (bash,

@@ -1,0 +1,3 @@
+# Sin systemd-boot: el arranque es una UKI (profiledef.append.sh). El perfil
+# pone su cmdline en archiso/efiboot/cmdline.
+efiboot

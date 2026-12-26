@@ -3,9 +3,8 @@
 iso_publisher="pixmatic <https://github.com/pixmatic/CachyOS-Live-ISO>"
 iso_application="CachyOS pixmatic autoinstall"
 
-# Solo UEFI, con systemd-boot (configuración en el overlay
-# archiso/efiboot/loader/). Sin GRUB ni syslinux: la ISO no arranca en BIOS.
-bootmodes=('uefi.systemd-boot')
+# Solo UEFI: bootmodes lo pone el componente secureboot (una UKI, con la
+# cmdline de archiso/efiboot/cmdline). Sin GRUB ni syslinux: no arranca en BIOS.
 
 # Ficheros eliminados por remove.list
 for _f in calamares-online.sh pkexec-wrapper prepare-live-desktop.sh \

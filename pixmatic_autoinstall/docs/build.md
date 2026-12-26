@@ -94,6 +94,13 @@ Notas:
 
 ### Capas existentes
 
+- **`components/secureboot`**: arranque con una UKI y squashfs verificado
+  ([decisiones.md §18](decisiones.md#18-secure-boot-con-claves-propias-2026-12-26)).
+  Pone `bootmodes` y `cert_list` y quita `efiboot` de upstream. El perfil tiene que
+  traer `archiso/efiboot/cmdline` (admite comentarios `#` y las variables
+  `%INSTALL_DIR%`, `%ARCH%`, `%ARCHISO_UUID%` y `%ARCHISO_LABEL%`). Requiere
+  `systemd-ukify` en el host y, para firmar (`-s`), `sbsigntools` y el componente
+  `installer`.
 - **`components/installer`**: el instalador propio y su menú en el live
   (`pixmatic-install`, `pixmatic-menu`, `pixmatic-rescue`,
   `/usr/local/lib/pixmatic/disk.sh`, el lanzador
@@ -103,10 +110,9 @@ Notas:
   también `db.luks` y `db.pem` (`secureboot.list`) y el hook que firma la UKI
   ([decisiones.md §18](decisiones.md#18-secure-boot-con-claves-propias-2026-12-26)):
   **la ISO no se publica**.
-- **`profiles/cli`** (incluye `installer`): live de consola mínimo.
+- **`profiles/cli`** (incluye `installer` y `secureboot`): live de consola mínimo.
   `packages.x86_64` propio, `pacman.conf` con repos x86-64-v3, solo UEFI
-  con systemd-boot (`remove.list` quita GRUB y syslinux; `efiboot/loader/`
-  propio; `bootmodes` en `profiledef.append.sh`; initramfs del live sin el
+  con UKI (`remove.list` quita GRUB y syslinux; `efiboot/cmdline`; initramfs del live sin el
   hook `memdisk`, solo BIOS, con un drop-in de mkinitcpio), `multi-user.target`, motd,
   `environment`, teclado español, SSH sin contraseña y su
   `prepare_profile.sh` (sin los pasos del escritorio ni
@@ -132,7 +138,8 @@ Es un **envoltorio de `buildiso.sh`**:
    empezar, para no fallar a mitad.
 4. Añade los `profiledef.append.sh` de las capas al final de la copia de
    `profiledef.sh` (no cambiar `iso_name`: `run_build` espera
-   `cachyos-<fecha>-x86_64.iso`).
+   `cachyos-<fecha>-x86_64.iso`). Con el componente `secureboot`, antes crea en
+   `/run` la clave de un solo uso del squashfs y escribe ahí sus variables.
 5. Si alguna capa trae `settings.jsonc`, lo copia tal cual, con sus
    comentarios, a `/etc/pixmatic/settings.jsonc`, para poder editarlo en el
    live; `pixmatic-install` quita las líneas que empiezan por `//` al leerlo
@@ -192,6 +199,8 @@ vigila por sí solo, en las capas del perfil que se construye:
   y regenerar la referencia con
   `awk '/^prepare_profile\(\)/,/^}/' util-iso.sh > pixmatic_autoinstall/profiles/cli/prepare_profile.upstream`
   (o la capa que corresponda).
+- `mkarchiso` (paquete `archiso`): si cambia de versión, revisar las funciones que
+  usa `components/secureboot/profiledef.append.sh`. No lo vigila `build.sh`.
 - `pacman.conf.upstream` es copia del `archiso/pacman.conf` de upstream (el
   del overlay de la capa es ese mismo más sus cambios; en `cli`, los repos
   -v3). Si cambia, `build.sh` se detiene: llevar el cambio al overlay y `cp
@@ -210,7 +219,8 @@ Mantener esta lista al día (fichero — motivo):
 
 ## Comportamiento del live del perfil `cli` (sin probar aún)
 
-systemd-boot sin menú (solo UEFI) → initramfs archiso (`copytoram=auto`) →
+UKI (solo UEFI) → initramfs archiso (verifica el squashfs; `copytoram=auto`; si
+algo falla, se apaga) →
 `multi-user.target` → `pacman-init`, NetworkManager, resolved, sshd →
 autologin de `liveuser` (sudo sin contraseña) en tty1 → motd → **menú del
 instalador** (`pixmatic-menu`, lanzado por `/etc/profile.d/pixmatic-menu.sh`

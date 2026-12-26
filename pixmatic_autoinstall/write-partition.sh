@@ -8,7 +8,7 @@
 #
 # No se vuelca la ISO entera (quedaría una GPT anidada en la partición), sino
 # solo su partición 1: un iso9660 autónomo (mkarchiso usa -partition_offset)
-# con systemd-boot, kernel, initramfs y airootfs.
+# con la UKI (EFI/BOOT/BOOTx64.EFI) y airootfs.
 #
 # Destino: la partición con PARTUUID ${partuuid}, que fija refind_boot.
 #

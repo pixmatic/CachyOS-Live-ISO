@@ -39,7 +39,8 @@ y se anota aquí.
   arranca en CPUs sin -v3; `build.sh` aborta si el host no soporta -v3
   (mkarchiso ejecuta los scriptlets en el host). El `pacman.conf` del propio
   live (`airootfs/etc/pacman.conf`) sigue siendo el genérico de upstream.
-- **Exclusivamente UEFI con systemd-boot** (2026-11-16), sin GRUB ni syslinux:
+- **Exclusivamente UEFI con systemd-boot** (2026-11-16; desde el 2026-12-26, con
+  una UKI en lugar de systemd-boot, §18), sin GRUB ni syslinux:
   `bootmodes=('uefi.systemd-boot')` en `profiledef.append.sh`; `remove.list`
   quita `grub/`, `syslinux/` y `efiboot/loader/entries`; el overlay trae
   `efiboot/loader/loader.conf` (`timeout 0`, sin auto-entries ni firmware) y
@@ -1246,8 +1247,8 @@ Tras rehacer el LUKS2, la copia anterior no vale aunque el UUID sea el mismo
 ## 18. Secure Boot con claves propias (2026-12-26)
 
 Las claves las crea y las inscribe `refind_boot`; aquí se firman la UKI del
-sistema instalado y, más adelante, la ISO. Una misma firma vale con Secure Boot
-activado o desactivado. Tres entregas (Fase 5c); **implementada la primera**.
+sistema instalado y la ISO. Una misma firma vale con Secure Boot
+activado o desactivado. Tres entregas (Fase 5c); **implementadas la primera y la segunda**.
 Sustituye lo que digan §9 y §15 sobre que `mkinitcpio` escribe la UKI en la ESP.
 
 ### Sistema instalado
@@ -1277,10 +1278,39 @@ Sustituye lo que digan §9 y §15 sobre que `mkinitcpio` escribe la UKI en la ES
 - **`pixmatic-rescue uki`** (menú: *Regenerar y firmar la UKI*): `mkinitcpio -P`
   en el sistema instalado y comprobación de la firma.
 
-### Pendiente (entregas 2 y 3)
+### ISO
 
-- ISO: UKI firmada, squashfs verificado por el initramfs y ninguna consola si
-  falla.
+Componente `components/secureboot`. Auditado `archiso` 92-1 y
+`mkinitcpio-archiso` 73-1.
+
+- **Una sola UKI** en `EFI/BOOT/BOOTx64.EFI`, la misma en el iso9660 y en la
+  imagen El Torito: kernel, microcódigo, initramfs y cmdline
+  (`efiboot/cmdline` del perfil). Sin systemd-boot ni kernel e initramfs sueltos.
+- **Sin parchear `mkarchiso`**: carga `profiledef.sh` después de definir sus
+  funciones, así que `profiledef.append.sh` añade el modo de arranque
+  `uefi.pixmatic-uki`. La UKI se monta con `ukify` y se firma en
+  `_add_xorrisofs_options_*`, lo último antes de `xorriso`. Depende de funciones
+  internas de `mkarchiso`: revisar cuando cambie.
+- **Squashfs firmado con una clave de un solo uso** (CMS, `cms_verify=y`), creada
+  en `/run` y borrada al acabar; su certificado va en el initramfs, dentro de la
+  UKI. No sirve el squashfs de otra build. El certificado no caduca: el initramfs
+  lo comprueba con el reloj del equipo, que puede estar mal.
+- **Fallo cerrado**: el hook `pixmatic_failclosed`, el primero del initramfs,
+  redefine `launch_interactive_shell`: mensaje y apagado a los 30 segundos. Vale
+  para cualquier error, también sin firmar la UKI.
+- La build se detiene si el initramfs no lleva el certificado o ese hook, si la
+  firma del squashfs o de la UKI no es válida, o si hay otros `.efi` o claves
+  privadas en la imagen.
+- **Firmar es opcional** (`build.sh -s`). Sin `-s`, todo es igual menos la firma.
+- **`-s` rechaza las claves reales hasta la entrega 3**: el live aún da una consola
+  de root sin autenticar, y una ISO firmada con la `db` real vale hasta revocarla
+  en `dbx`, aunque se borre. Para la VM, claves de `test-keys.sh`.
+- Límite aceptado: el squashfs se verifica y después se copia a RAM, leyéndolo
+  otra vez. Un disco con el firmware manipulado podría devolver otros datos en la
+  segunda lectura.
+
+### Pendiente (entrega 3)
+
 - Autenticación en el live antes del menú o de una consola, y PCR del TPM2.
 - **SSH del live**: solo clave pública, que se añadirá más adelante; hasta
   entonces, desactivado (decisión del usuario).

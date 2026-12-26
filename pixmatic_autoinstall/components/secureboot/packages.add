@@ -1,0 +1,4 @@
+# openssl: verifica el squashfs en el initramfs (hook archiso, cms_verify=y).
+# systemd: el stub de la UKI sale del paquete instalado en el live.
+openssl
+systemd

@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+
+build() {
+    add_runscript
+}
+
+help() {
+    cat <<HELPEOF
+Powers off instead of starting a shell when the live system cannot be booted.
+HELPEOF
+}

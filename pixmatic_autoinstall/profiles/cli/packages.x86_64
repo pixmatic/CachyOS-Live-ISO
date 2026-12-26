@@ -2,8 +2,8 @@
 # Solo consola: sin Plasma, sin Calamares, sin herramientas de rescate.
 # Los del instalador los añade el componente installer (packages.add).
 
-# Sistema base y arranque del live (solo UEFI: el binario de systemd-boot sale
-# del paquete systemd y su única entrada usa linux-cachyos). Un único kernel,
+# Sistema base y arranque del live (solo UEFI, con la UKI del componente
+# secureboot, que lleva linux-cachyos). Un único kernel,
 # sin -lts ni ZFS. Los paquetes salen de los repos x86-64-v3 (pacman.conf del
 # overlay): la ISO no arranca en CPUs sin x86-64-v3.
 base

@@ -1,0 +1,31 @@
+#!/usr/bin/ash
+#
+# pixmatic: el initramfs del live nunca da una consola (decisiones §18). En una
+# ISO firmada sería una consola de root en un arranque dado por bueno, p. ej.
+# al fallar la firma del squashfs.
+#
+# init (mkinitcpio) carga los hooks con "." en su propia shell, así que esta
+# función sustituye a la de /init_functions para todo lo que venga después:
+# init y los demás hooks. Es el primer hook que se ejecuta (el drop-in de
+# mkinitcpio.conf.d lo pone detrás de base).
+
+run_earlyhook() {
+    :
+}
+
+# No vuelve nunca: quien la llama seguiría con el arranque
+launch_interactive_shell() {
+    {
+        echo
+        echo "ERROR: the live system cannot be started or verified (see above)."
+        echo "       No shell is available. Powering off in 30 seconds."
+        sleep 30
+        poweroff -f
+        # Por si poweroff falla
+        echo 1 > /proc/sys/kernel/sysrq
+        echo o > /proc/sysrq-trigger
+    } < /dev/null > /dev/console 2>&1
+    while :; do sleep 3600; done
+}
+
+# vim: set ft=sh:

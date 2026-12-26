@@ -264,7 +264,14 @@ En este orden, para no quedarse sin `sudo` por un fallo del módulo:
 - [ ] Probarla (el usuario): build, abrir `db.luks` con una llave al instalar,
       UKI firmada, arranque, `mkinitcpio -P` en el sistema instalado y
       *Regenerar y firmar la UKI* desde el live.
-- [ ] Entrega 2: ISO firmada (UKI, squashfs verificado, fallo cerrado).
+- [x] Entrega 2, ISO (2026-12-26): componente `secureboot`, `build.sh -s` y
+      `test-keys.sh`. Probado sin root con `mkarchiso` real y claves de prueba
+      (algunos pasos, sustituidos): ISO con la UKI firmada; el código del
+      initramfs acepta el squashfs bueno y se apaga si está modificado, sin
+      firma, firmado con otra clave o ausente.
+- [ ] Probarla (el usuario): build sin `-s` y arranque en el equipo; build con
+      `-s` y claves de prueba en una VM con Secure Boot (arranca; se rechazan la
+      UKI sin firmar o modificada; squashfs modificado o sin firma: se apaga).
 - [ ] Entrega 3: autenticación en el live, SSH solo con clave pública y
       desactivado, y PCR del TPM2.
 

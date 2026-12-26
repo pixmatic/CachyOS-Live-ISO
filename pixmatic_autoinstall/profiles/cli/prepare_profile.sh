@@ -5,7 +5,7 @@
 # Basado en el prepare_profile() de upstream guardado en
 # prepare_profile.upstream, sin los pasos propios del escritorio
 # (packages_desktop, display manager, motd de Calamares) ni la versión en
-# grub.cfg (arrancamos con systemd-boot). build.sh se detiene
+# grub.cfg (arrancamos con una UKI). build.sh se detiene
 # si la función de upstream cambia, para revisar si hay que incorporar algo.
 #
 # packages.x86_64 lo genera build.sh; motd, environment y default.target

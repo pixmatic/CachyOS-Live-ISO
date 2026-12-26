@@ -31,7 +31,7 @@
 #
 # Formato de las capas: docs/build.md, sección «Perfiles y componentes».
 #
-# Uso: sudo ./pixmatic_autoinstall/build.sh -P <perfil> [-k <dir>] [-d [-y]] [opciones de buildiso.sh salvo -p]
+# Uso: sudo ./pixmatic_autoinstall/build.sh -P <perfil> [-s] [-k <dir>] [-d [-y]] [opciones de buildiso.sh salvo -p]
 
 set -e
 
@@ -42,8 +42,9 @@ source "${src_dir}/util-msg.sh"
 import "${src_dir}/util.sh"
 
 usage() {
-    echo "Usage: ${0##*/} -P <profile> [-k <dir>] [-d [-y]] [buildiso.sh options except -p]"
+    echo "Usage: ${0##*/} -P <profile> [-s] [-k <dir>] [-d [-y]] [buildiso.sh options except -p]"
     echo '    -P <profile>       profile from pixmatic_autoinstall/profiles/ (required)'
+    echo '    -s                 sign the UKI of the ISO with the Secure Boot db key (components/secureboot)'
     echo '    -k <dir>           Secure Boot keys (default: ~/refind_boot/secureboot of the repo owner)'
     echo '    -d                 also write the installer to its internal partition'
     echo '    -y                 with -d, do not ask before erasing that partition'
@@ -54,16 +55,18 @@ usage() {
 
 check_root "$0" "$@"
 
-# -P, -k, -d e -y son nuestros; el resto se reenvía a buildiso.sh (mismas letras que su
+# -P, -s, -k, -d e -y son nuestros; el resto se reenvía a buildiso.sh (mismas letras que su
 # getopts, salvo -p, que lo fija este script).
 pix_profile=""
 keys_dir=""
+pix_sign=0
 write_partition=""
 write_args=()
 buildiso_args=()
-while getopts 'P:p:k:dycvhrw' arg; do
+while getopts 'P:p:k:sdycvhrw' arg; do
     case "${arg}" in
         P) pix_profile="${OPTARG}" ;;
+        s) pix_sign=1 ;;
         k) keys_dir="${OPTARG}" ;;
         d) write_partition=1 ;;
         y) write_args+=("-y") ;;
@@ -178,12 +181,27 @@ for layer in "${layers[@]}"; do
         secureboot_files+=("${file}")
     done < <(list_entries "${layer}/secureboot.list")
 done
+# Componente secureboot: arranque con UKI y squashfs verificado
+use_uki=""
+[[ " ${layers[*]} " != *" ${pix_dir}/components/secureboot "* ]] || use_uki=1
+(( ! pix_sign )) || [[ -n "${use_uki}" ]] || die "-s requires the component secureboot in the profile"
+(( ! pix_sign )) || secureboot_files+=(db.luks db.pem)
 if (( ${#secureboot_files[@]} )); then
     # Como root, ~ no es el del usuario: el dueño del repo
-    [[ -n "${keys_dir}" ]] \
-        || keys_dir="$(getent passwd "$(stat -c %U "${pix_dir}")" | cut -d: -f6)/refind_boot/secureboot"
+    real_keys_dir="$(getent passwd "$(stat -c %U "${pix_dir}")" | cut -d: -f6)/refind_boot/secureboot"
+    [[ -n "${keys_dir}" ]] || keys_dir="${real_keys_dir}"
     [[ -f "${keys_dir}/SHA256SUMS" ]] || die "Secure Boot keys not found in [%s] (see -k)" "${keys_dir}"
     keys_dir="$(realpath "${keys_dir}")"
+    # Una ISO firmada con la db real vale para siempre en el equipo: no se firma
+    # mientras el live dé una consola de root sin autenticar (decisiones §18,
+    # entrega 3, que quitará esta comprobación)
+    if (( pix_sign )) && cmp -s "${keys_dir}/db.pem" "${real_keys_dir}/db.pem"; then
+        die "Refusing to sign with the real keys: the live system does not ask for authentication yet. Use test keys (test-keys.sh and -k <dir>)"
+    fi
+fi
+if [[ -n "${use_uki}" ]]; then
+    type -P ukify > /dev/null || die "ukify not found: install systemd-ukify"
+    (( ! pix_sign )) || type -P sbverify > /dev/null || die "sbverify not found: install sbsigntools"
 fi
 # Suma de un fichero de claves según SHA256SUMS
 check_key_file() {  # <directorio> <fichero>
@@ -320,11 +338,30 @@ for layer in "${layers[@]}"; do
 done
 
 # 3c. Claves de Secure Boot, comprobadas ya copiadas
-for file in "${secureboot_files[@]}"; do
+for file in $(printf '%s\n' "${secureboot_files[@]}" | sort -u); do
     msg2 "Installing Secure Boot file [${file}] from [${keys_dir}]"
     install -Dm600 "${keys_dir}/${file}" "${tree_dir}/archiso/airootfs/usr/local/share/pixmatic/secureboot/${file}"
     check_key_file "${tree_dir}/archiso/airootfs/usr/local/share/pixmatic/secureboot" "${file}"
 done
+
+# 3d. Clave de un solo uso que firma el squashfs de esta build. Solo en /run
+# (tmpfs), y se borra al salir: nadie puede firmar otro squashfs para esta UKI.
+# Sin caducidad: el initramfs la comprueba con el reloj del equipo, que puede
+# estar mal, y la ISO tiene que seguir arrancando.
+if [[ -n "${use_uki}" ]]; then
+    msg2 "Creating the single-use key for the squashfs"
+    [[ "$(stat -f -c %T /run)" == tmpfs ]] || die "/run is not a tmpfs"
+    pix_build_dir="$(mktemp -d /run/pixmatic-build.XXXXXX)"
+    trap 'rm -rf "${pix_build_dir}"' EXIT
+    openssl req -x509 -newkey rsa:4096 -noenc -subj "/CN=pixmatic live squashfs" \
+        -not_before 19700101000000Z -not_after 99991231235959Z \
+        -keyout "${pix_build_dir}/cms.key" -out "${pix_build_dir}/cms.crt" 2> /dev/null \
+        || die "Could not create the squashfs signing key"
+    # Variables del profiledef.append.sh del componente (mkarchiso se ejecuta
+    # con sudo, que no conserva el entorno)
+    printf '\n# --- build.sh ---\npixmatic_dir=%q\npixmatic_build_dir=%q\npixmatic_keys_dir=%q\npixmatic_sign=%q\n' \
+        "${pix_dir}" "${pix_build_dir}" "${keys_dir}" "${pix_sign}" >> "${tree_dir}/archiso/profiledef.sh"
+fi
 
 # 4. profiledef.sh
 for layer in "${layers[@]}"; do

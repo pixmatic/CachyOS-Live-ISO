@@ -1,0 +1,6 @@
+# Línea de órdenes del live, dentro de la UKI (componente secureboot, que
+# sustituye las variables y añade cms_verify=y). Con Secure Boot activo no se
+# puede cambiar al arrancar.
+archisobasedir=%INSTALL_DIR% archisosearchuuid=%ARCHISO_UUID%
+cow_spacesize=10G copytoram=auto module_blacklist=pcspkr
+i915.modeset=1 amdgpu.modeset=1 nvme_load=yes
