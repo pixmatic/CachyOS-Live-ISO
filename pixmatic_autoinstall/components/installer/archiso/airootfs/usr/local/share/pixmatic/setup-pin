@@ -88,13 +88,6 @@ systemd-cryptenroll --unlock-fido2-device=auto \
     --tpm2-argon2id-memory=256M --tpm2-argon2id-iter-time=500ms \
     --wipe-slot=tpm2 "${luks}"
 
-step "Comprobación: escribe el PIN nuevo del disco"
-cryptsetup open --test-passphrase --tries 1 --token-only --token-type systemd-tpm2 "${luks}" \
-    || die "el PIN nuevo está puesto, pero la comprobación ha fallado. Si no fue una errata, repite setup-pin; las llaves siguen valiendo"
-
 step "PIN listo${pcrs:+, ligado a los PCR ${pcrs}}"
 systemd-cryptenroll "${luks}"
-echo
-echo "La cabecera LUKS2 ha cambiado: haz una copia nueva (cryptsetup luksHeaderBackup) y"
-echo "borra las anteriores, que conservan las credenciales de antes."
 [[ -z ${pcrs} ]] || echo "Si cambian los PCR (BIOS, gráfica, claves), entra con una llave y repite setup-pin."

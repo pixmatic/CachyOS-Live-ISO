@@ -1451,7 +1451,9 @@ lo deja en `/usr/local/bin/setup-pin` y se ejecuta a mano tras instalar.
 - **Ligado a los PCR `0+2+3+5+6+7`** del arranque en curso si Secure Boot está activo y
   verificando con nuestra `db` (§18). Si no, avisa y, solo escribiendo `si`, lo inscribe
   sin PCR: sirve para la VM.
-- Exige una sola llave conectada. Al acabar prueba el PIN nuevo, un solo intento.
+- Exige una sola llave conectada. El PIN nuevo se escribe dos veces, las que pide
+  `systemd-cryptenroll`; no se vuelve a pedir para probarlo ni se avisa de rehacer la
+  copia de la cabecera (el usuario, 2026-12-26).
 - No puede comprobar que se arrancó con rEFInd: si se arrancó de otra forma, los PCR
   podrían ser otros. En ese caso se entra con una llave y se repite.
 - Añade `jq` al `pacstrap`.

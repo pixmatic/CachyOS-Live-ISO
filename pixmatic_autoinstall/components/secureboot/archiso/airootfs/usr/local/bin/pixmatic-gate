@@ -78,11 +78,11 @@ open_db() {  # <PIN de la llave>
 }
 
 # Una sola llave: con varias, el PIN iría a cualquiera y gastaría sus intentos
-try_key() {
-    local n pin
+try_key() {  # <PIN de la llave>
+    local n pin="$1"
     if [[ -z ${luks} ]] && ! has_token "${keys}/db.luks"; then
         # Claves de prueba (test-keys.sh): db.luks se abre con una frase
-        cryptsetup open --test-passphrase --tries 1 "${keys}/db.luks"
+        printf '%s\n' "${pin}" | cryptsetup open --test-passphrase --tries 1 "${keys}/db.luks"
         return
     fi
     n="$(systemd-cryptenroll --fido2-device=list 2> /dev/null | grep -c '^/dev/')"
@@ -90,9 +90,6 @@ try_key() {
         echo "Tiene que haber UNA llave FIDO2 conectada (hay ${n})."
         return 1
     fi
-    read -rsp "PIN de la llave: " pin || pin=""
-    echo
-    [[ -n ${pin} ]] || return 1
     if [[ -z ${luks} ]]; then
         echo "Toca la llave cuando parpadee."
         open_db "${pin}"
@@ -126,31 +123,35 @@ elif has_token "${header}" systemd-tpm2 && ! pixmatic_tpm2_usable "${header}"; t
     echo "Usa una llave FIDO2."
 fi
 
+# Pregunta sin eco y deja la respuesta en ${pin} (vacía con Ctrl+C)
+ask() {  # <pregunta>
+    local rc
+    pin=""
+    read -rsp "$1" pin
+    rc=$?
+    echo
+    (( rc != 0 )) || return 0
+    pin=""
+    # Sin terminal no hay a quién preguntar: salir (apaga). >128: Ctrl+C
+    (( rc > 128 )) || { echo "ERROR: no terminal" >&2; exit 1; }
+}
+
 while true; do
     echo
-    pin=""
     if [[ -n ${luks} ]] && (( pin_fails < max_pin_fails )) && pixmatic_tpm2_usable "${header}"; then
-        read -rsp "PIN del disco (Intro en blanco: llave FIDO2): " pin
-        rc=$?
-        echo
-    else
-        read -rsp "Conecta una llave FIDO2 y pulsa Intro: " _
-        rc=$?
-        echo
+        ask "PIN del disco (Intro en blanco: llave FIDO2): "
+        if [[ -n ${pin} ]]; then
+            try_pin "${pin}" && break
+            pin_fails=$(( pin_fails + 1 ))
+            echo "PIN no válido. Cada fallo gasta un intento del TPM ($(( max_pin_fails - pin_fails )) más aquí)."
+            sleep 2
+            continue
+        fi
     fi
-    # Sin terminal no hay a quién preguntar: salir (apaga). >128: Ctrl+C
-    (( rc == 0 || rc > 128 )) || { echo "ERROR: no terminal" >&2; exit 1; }
-    (( rc == 0 )) || continue
-
-    if [[ -n ${pin} ]]; then
-        try_pin "${pin}" && break
-        pin=""
-        pin_fails=$(( pin_fails + 1 ))
-        echo "PIN no válido. Cada fallo gasta un intento del TPM ($(( max_pin_fails - pin_fails )) más aquí)."
-    else
-        try_key && break
-        echo "Llave no válida."
-    fi
+    ask "Conecta una llave FIDO2 y escribe su PIN: "
+    [[ -n ${pin} ]] || continue
+    try_key "${pin}" && break
+    echo "Llave no válida."
     sleep 2
 done
 unset pin
