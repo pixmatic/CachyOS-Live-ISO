@@ -43,3 +43,39 @@ pixmatic_sb_load() {
 pixmatic_sb_verify() {  # <fichero>
     sbverify --cert "${pixmatic_sb_dir}/db.pem" "$1"
 }
+
+# Estado de Secure Boot en este arranque: "disabled", "enforced" o
+# "unenforced". SecureBoot=1 no basta: con el preset "Hardware/OS
+# Compatibility" de MSI también vale 1 y arranca lo que no está firmado
+# (decisiones §18). "enforced" exige que el firmware haya medido en el PCR 7
+# que validó algo con nuestra db: rEFInd o la UKI del live.
+pixmatic_sb_state() {
+    local vars="/sys/firmware/efi/efivars" cert db before owner size event log
+    local guid_db="d719b2cb-3d3a-4596-a3bc-dad00e67656f"
+    # Los 4 primeros bytes de efivarfs son los atributos
+    [[ $(od -An -tu1 -j4 "${vars}/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c" 2> /dev/null | tr -d ' ') == 1 ]] \
+        || { echo disabled; return 0; }
+    # Evento esperado: UEFI_VARIABLE_DATA con la entrada de nuestra db
+    # (propietario y certificado), tal como está en la NVRAM
+    cert="$(openssl x509 -in "${pixmatic_sb_dir}/db.pem" -outform DER | od -An -v -tx1 | tr -d ' \n')"
+    db="$(od -An -v -tx1 -j4 "${vars}/db-${guid_db}" | tr -d ' \n')"
+    before="${db%%"${cert}"*}"
+    if [[ -n ${cert} && ${before} != "${db}" && ${#before} -ge 32 ]]; then
+        owner="${before: -32}"
+        size="$(printf '%016x' $(( (${#owner} + ${#cert}) / 2 )))"
+        event="cbb219d73a3d9645a3bcdad00e67656f"   # guid_db en binario
+        event+="0200000000000000"                   # longitud de "db"
+        event+="${size:14:2}${size:12:2}${size:10:2}${size:8:2}${size:6:2}${size:4:2}${size:2:2}${size:0:2}"
+        event+="64006200${owner}${cert}"
+        event="$(printf '%b' "$(sed 's/../\\x&/g' <<< "${event}")" | sha256sum | cut -d' ' -f1)"
+        # match: el registro cuadra con el valor real del PCR
+        log="$(/usr/lib/systemd/systemd-pcrlock log --json=short 2> /dev/null)"
+        if jq -e --arg d "${event}" \
+                '[.log[] | select(.pcr == 7)] | all(.match) and any(.event == "efi-variable-authority" and .sha256 == $d)' \
+                <<< "${log}" &> /dev/null; then
+            echo enforced
+            return 0
+        fi
+    fi
+    echo unenforced
+}

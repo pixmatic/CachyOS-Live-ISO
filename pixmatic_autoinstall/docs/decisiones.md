@@ -1248,7 +1248,7 @@ Tras rehacer el LUKS2, la copia anterior no vale aunque el UUID sea el mismo
 
 Las claves las crea y las inscribe `refind_boot`; aquí se firman la UKI del
 sistema instalado y la ISO. Una misma firma vale con Secure Boot
-activado o desactivado. Cuatro entregas (Fase 5c); **implementadas las tres primeras**.
+activado o desactivado. Cuatro entregas (Fase 5c), **implementadas**; falta probar parte (fases.md).
 Sustituye lo que digan §9 y §15 sobre que `mkinitcpio` escribe la UKI en la ESP.
 
 ### Sistema instalado
@@ -1301,10 +1301,13 @@ Componente `components/secureboot`. Auditado `archiso` 92-1 y
 - La build se detiene si el initramfs no lleva el certificado o ese hook, si la
   firma del squashfs o de la UKI no es válida, o si hay otros `.efi` o claves
   privadas en la imagen.
-- **Firmar es opcional** (`build.sh -s`). Sin `-s`, todo es igual menos la firma.
-- **`-s` rechaza las claves reales hasta la entrega 4**, cuando la autenticación del
-  live esté probada: una ISO firmada con la `db` real vale hasta revocarla
-  en `dbx`, aunque se borre. Para la VM, claves de `test-keys.sh`.
+- **Firmada por defecto**, con una llave FIDO2 al final de la build. `build.sh -u`
+  la deja sin firmar. No se firma si el live no lleva la autenticación.
+- **Cada ISO firmada con la `db` real vale en el equipo hasta revocarla en `dbx`**,
+  aunque se borre, con los fallos que tenga: firmar solo las que se vayan a usar.
+  Para la VM, claves de `test-keys.sh` y `build.sh -k`.
+- **`write-partition.sh` solo escribe una ISO firmada con la `db` real**, y lo
+  comprueba antes de borrar nada; `-u` lo permite sin firma.
 - Límite aceptado: el squashfs se verifica y después se copia a RAM, leyéndolo
   otra vez. Un disco con el firmware manipulado podría devolver otros datos en la
   segunda lectura.
@@ -1340,10 +1343,22 @@ root en un arranque dado por bueno.
 - **SSH**: desactivado y solo con clave pública, que se añadirá más adelante
   (decisión del usuario). Sustituye al acceso sin contraseña del live.
 
+### PCR del TPM2
+
+- `pixmatic-rescue tpm` (*Restablecer PIN del TPM*) liga el PIN a los PCR
+  `0+2+3+5+6+7` si Secure Boot está activo **y verificando**; desactivado, sin PCR,
+  como antes, con confirmación si el registro anterior sí los tenía.
+- **`SecureBoot=1` no basta** (comprobado en el equipo, 2026-12-26): con el *Secure
+  Boot Preset* de MSI en *Hardware/OS Compatibility* también vale 1 y arranca lo no
+  firmado. En *Maximum Security* el PCR 7 cambia, porque registra las claves con las
+  que validó cada binario. Se exige ese evento con nuestra `db` (leído con
+  `systemd-pcrlock log`); si no está, no inscribe nada.
+- Muestra los PCR del live para compararlos con los de CachyOS: si no son los mismos,
+  el PIN no valdrá al arrancar y habrá que entrar por el live con una llave. **Por
+  comprobar en el equipo.** Al acabar, avisa de rehacer la copia de la cabecera.
+
 ### Pendiente
 
-- **Entrega 4** (reparto acordado con el usuario): firmar con las claves reales y
-  por defecto, `write-partition.sh` comprueba la firma, y PCR del TPM2.
 - **Un solo PIN** para el disco y `db.luks`, cuando este tenga TPM2 (decisión del
   usuario): primero el disco; el PIN, en el llavero del kernel como mucho 10
   minutos, nunca en un fichero. Hasta entonces, el PIN y una llave.

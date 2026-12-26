@@ -10,7 +10,7 @@
 #   pixmatic_build_dir  directorio en /run con cms.crt y cms.key, la clave de un
 #                       solo uso de esta build que firma el squashfs
 #   pixmatic_keys_dir   directorio con db.luks y db.pem
-#   pixmatic_sign       1 = firmar la UKI con la db (build.sh -s)
+#   pixmatic_sign       1 = firmar la UKI con la db; 0 con build.sh -u
 bootmodes=('uefi.pixmatic-uki')
 # Con esto mkarchiso mete cms.crt en el initramfs (/codesign.crt) y firma
 # airootfs.sfs (airootfs.sfs.cms.sig)
@@ -84,7 +84,7 @@ _add_xorrisofs_options_uefi.pixmatic-uki() {
 }
 
 _pixmatic_check_airootfs() {
-    local sfs="${isofs_dir}/${install_dir}/${arch}/airootfs.sfs" files
+    local sfs="${isofs_dir}/${install_dir}/${arch}/airootfs.sfs" files f
     _msg_info "Verifying the signature of the squashfs..."
     # La misma orden que el hook archiso (_verify_cms_signature)
     openssl cms -verify -binary -noattr -nointern -purpose any -inform DER \
@@ -94,6 +94,14 @@ _pixmatic_check_airootfs() {
     files="$(unsquashfs -l -d '' "${sfs}")"
     ! grep -E '/(db|KEK|PK|cms)\.key$|/kek\.luks$' <<< "${files}" \
         || _msg_error "Private keys in the squashfs (see above)" 1
+    # Firmada, la ISO vale en el equipo hasta revocarla: nunca sin autenticación
+    if (( pixmatic_sign )); then
+        for f in /usr/local/bin/pixmatic-gate /etc/systemd/system/pixmatic-gate.service \
+                 /etc/systemd/system/{getty@,autovt@,serial-getty@,console-getty,sshd,emergency,rescue}.service.d/10-pixmatic-gate.conf; do
+            grep -qxF -- "${f}" <<< "${files}" \
+                || _msg_error "Refusing to sign: the live system has no authentication (${f} is missing)" 1
+        done
+    fi
 }
 
 _pixmatic_install_uki() {

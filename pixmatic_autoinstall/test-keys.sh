@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Crea claves de Secure Boot DE PRUEBA para probar la ISO en una VM (build.sh
-# -s -k <dir>), con la misma forma que ~/refind_boot/secureboot: db.luks,
+# -k <dir>), con la misma forma que ~/refind_boot/secureboot: db.luks,
 # db.pem y SHA256SUMS. db.luks se abre con una frase, sin llaves FIDO2. Nunca
 # inscribirlas en el equipo real.
 #
@@ -44,4 +44,4 @@ trap - EXIT
 
 (cd "${out}" && sha256sum db.luks db.pem > SHA256SUMS)
 [[ -z "${SUDO_USER:-}" ]] || chown -R "${SUDO_USER}:" "${out}"
-echo "Test keys in ${out}. Build with: build.sh -P cli -s -k ${out}"
+echo "Test keys in ${out}. Build with: build.sh -P cli -k ${out}"

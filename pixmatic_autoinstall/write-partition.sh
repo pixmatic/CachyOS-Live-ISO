@@ -12,7 +12,7 @@
 #
 # Destino: la partición con PARTUUID ${partuuid}, que fija refind_boot.
 #
-# Uso: sudo ./pixmatic_autoinstall/write-partition.sh [-y] <iso>
+# Uso: sudo ./pixmatic_autoinstall/write-partition.sh [-y] [-u] <iso>
 #      sudo ./pixmatic_autoinstall/write-partition.sh -c
 
 set -e
@@ -24,9 +24,10 @@ source "${src_dir}/util-msg.sh"
 import "${src_dir}/util.sh"
 
 usage() {
-    echo "Usage: ${0##*/} [-y] <iso>"
+    echo "Usage: ${0##*/} [-y] [-u] <iso>"
     echo "       ${0##*/} -c"
     echo '    -y                 Do not ask for confirmation'
+    echo '    -u                 Accept an ISO not signed with our Secure Boot key'
     echo '    -c                 Only check the target partition; write nothing'
     echo '    -h                 This help'
     exit $1
@@ -37,9 +38,11 @@ linux_fs_type="0fc63daf-8483-4772-8e79-3d69d8477de4"
 
 assume_yes=""
 check_only=""
-while getopts 'ych' arg; do
+allow_unsigned=""
+while getopts 'yuch' arg; do
     case "${arg}" in
         y) assume_yes=1 ;;
+        u) allow_unsigned=1 ;;
         c) check_only=1 ;;
         h) usage 0 ;;
         *) usage 1 ;;
@@ -110,6 +113,18 @@ size=$(( sectors * 512 ))
 iso_uuid="$(blkid -p -O "${offset}" -S "${size}" -s UUID -o value "${iso}")"
 # El cargador que encadena rEFInd
 bsdtar -tf "${iso}" EFI/BOOT/BOOTx64.EFI > /dev/null || die "[%s] has no /EFI/BOOT/BOOTx64.EFI" "${iso}"
+# Sin la firma de nuestra db no arrancaría con Secure Boot (decisiones §18)
+if [[ -z "${allow_unsigned}" ]]; then
+    type -P sbverify > /dev/null || die "sbverify not found: install sbsigntools (or use -u)"
+    db_cert="$(getent passwd "$(stat -c %U "${pix_dir}")" | cut -d: -f6)/refind_boot/secureboot/db.pem"
+    [[ -f "${db_cert}" ]] || die "Secure Boot certificate not found: [%s]" "${db_cert}"
+    uki="$(mktemp)"
+    trap 'rm -f "${uki}"' EXIT
+    bsdtar -xOf "${iso}" EFI/BOOT/BOOTx64.EFI > "${uki}"
+    sbverify --cert "${db_cert}" "${uki}" &> /dev/null \
+        || die "[%s] is not signed with our Secure Boot key: it would not boot with Secure Boot enabled (-u to write it anyway)" "${iso}"
+    msg2 "Secure Boot signature OK"
+fi
 (( size <= dev_size )) || die "The installer (%s bytes) does not fit in %s (%s bytes)" "${size}" "${dev}" "${dev_size}"
 
 # 3. Confirmación

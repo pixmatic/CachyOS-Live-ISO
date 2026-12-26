@@ -100,10 +100,12 @@ Notas:
   Pone `bootmodes` y `cert_list` y quita `efiboot` de upstream. El perfil tiene que
   traer `archiso/efiboot/cmdline` (admite comentarios `#` y las variables
   `%INSTALL_DIR%`, `%ARCH%`, `%ARCHISO_UUID%` y `%ARCHISO_LABEL%`). Requiere
-  `systemd-ukify` en el host y, para firmar (`-s`), `sbsigntools` y el componente
+  `systemd-ukify` en el host y, para firmar, `sbsigntools` y el componente
   `installer`. `build.sh` guarda en la ISO la huella del disco del sistema, o el
   `disk.digest` del directorio de claves si existe (para una VM); sin ella, el live
   solo admite llaves.
+  La UKI se firma por defecto y pide una llave al final: lanzar la build en un
+  terminal. Con `-u`, sin firma.
 - **`components/installer`**: el instalador propio y su menú en el live
   (`pixmatic-install`, `pixmatic-menu`, `pixmatic-rescue`,
   `/usr/local/lib/pixmatic/disk.sh`, el lanzador

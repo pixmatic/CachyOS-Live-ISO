@@ -40,7 +40,7 @@ perfil vacío produce la ISO oficial de escritorio. Detalle en
   `pacman.conf.upstream`) y `components.list` (incluye `installer` y
   `secureboot`).
 - `test-keys.sh` — claves de Secure Boot de prueba, para VM.
-- `components/secureboot/` — arranque con una UKI (firmada con `build.sh -s`) y
+- `components/secureboot/` — arranque con una UKI (firmada; `build.sh -u`, sin firma) y
   squashfs verificado; nunca da una consola sin autenticarse (`pixmatic-gate`).
 - `components/installer/` — el instalador propio, reutilizable por cualquier
   perfil:

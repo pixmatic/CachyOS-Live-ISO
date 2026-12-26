@@ -265,7 +265,7 @@ En este orden, para no quedarse sin `sudo` por un fallo del módulo:
       Secure Boot activo.
 - [ ] Por probar: `mkinitcpio -P` en el sistema instalado y *Regenerar y firmar
       la UKI* desde el live.
-- [x] Entrega 2, ISO (2026-12-26): componente `secureboot`, `build.sh -s` y
+- [x] Entrega 2, ISO (2026-12-26): componente `secureboot` y
       `test-keys.sh`. Probado sin root con `mkarchiso` real y claves de prueba
       (algunos pasos, sustituidos): ISO con la UKI firmada; el código del
       initramfs acepta el squashfs bueno y se apaga si está modificado, sin
@@ -277,10 +277,16 @@ En este orden, para no quedarse sin `sudo` por un fallo del módulo:
       GUID, digest copiado, sin disco y tres fallos. En un contenedor con el live,
       las consolas y sshd esperan, y un fallo o el modo de emergencia apagan. Sin
       probar: tty1 real y llaves FIDO2.
-- [ ] Probarla (el usuario): en una VM con `build.sh -s` y claves de prueba
+- [ ] Probarla (el usuario): en una VM con `build.sh -k` y claves de prueba
       (también se rechazan la UKI sin firmar o modificada y el squashfs
       modificado) y en el equipo, sin firmar: PIN, llave, instalar y rescatar.
-- [ ] Entrega 4: ISO firmada con las claves reales, por defecto, y PCR del TPM2.
+- [x] Entrega 4 (2026-12-26): ISO firmada por defecto (`-u`, sin firma),
+      `write-partition.sh` comprueba la firma, y PCR del TPM2 en *Restablecer PIN
+      del TPM*. Probado: build completa firmada con claves de prueba, rechazos, y
+      detección de Secure Boot en el equipo en *Maximum Security*.
+- [ ] Probarla (el usuario), **después de probar la autenticación**: build con las
+      claves reales y arranque en *Maximum Security*; mismos PCR 0, 2, 3, 5, 6 y 7
+      en el live y en CachyOS; ligar el TPM2 y arrancar con el PIN.
 
 ## Fase 6: restauración de la configuración
 

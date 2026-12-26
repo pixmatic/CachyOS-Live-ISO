@@ -123,6 +123,9 @@ actual dejará de valer). Hace falta UNA llave FIDO2 conectada
 (su PIN y un toque) para desbloquear el LUKS. Las llaves
 FIDO2 no cambian.
 
+Con Secure Boot activo, el PIN quedará ligado a los PCR de este
+arranque. Después hay que rehacer la copia de la cabecera LUKS.
+
 ¿Continuar?" 0 0 || return
     else
         title="Consola en el sistema instalado"

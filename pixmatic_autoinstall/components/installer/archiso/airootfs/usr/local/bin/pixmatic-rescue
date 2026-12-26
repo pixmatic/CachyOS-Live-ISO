@@ -95,13 +95,14 @@ mount_installed() {  # <disco>
 }
 
 # Nuevo slot TPM2 + PIN cuando el anterior ya no vale (TPM restablecido o
-# cambiado: el secreto sellado no se puede recuperar). Mismos parámetros que
-# el script de preparación: sin PCRs (y sin política firmada ni pcrlock,
-# aunque el live tuviera sus ficheros). systemd-cryptenroll desbloquea con la
+# cambiado, o PCR distintos: el secreto sellado no se puede recuperar). Con
+# Secure Boot activo y comprobando firmas, ligado a los PCR 0+2+3+5+6+7
+# (decisiones §18); desactivado, sin PCR, como el script de preparación. Sin
+# política firmada ni pcrlock, aunque el live tuviera sus ficheros. systemd-cryptenroll desbloquea con la
 # llave FIDO2, inscribe el TPM2 y solo si lo consigue borra los slots TPM2
 # anteriores (nunca el nuevo): si algo falla, la cabecera queda como estaba.
 reset_tpm() {  # <disco>
-    local disk="$1" luks
+    local disk="$1" luks pcrs="" old_pcrs i answer
     # Sin exigir token TPM2: así también sirve si ya no queda ninguno
     pixmatic_disk_check "${disk}" tpm2-optional
     luks="${pixmatic_luks}"
@@ -110,6 +111,25 @@ reset_tpm() {  # <disco>
         || die "${luks}: no FIDO2 key enrolled in the LUKS2 header"
     systemd-analyze has-tpm2 > /dev/null || die "no usable TPM2 (systemd-analyze has-tpm2)"
 
+    case "$(pixmatic_sb_state)" in
+        enforced) pcrs="0+2+3+5+6+7" ;;
+        disabled) ;;
+        *) die "Secure Boot is enabled, but the firmware did not verify anything with our key: set Secure Boot Preset to Maximum Security in the BIOS (or disable Secure Boot to enroll without PCRs)" ;;
+    esac
+    old_pcrs="$(cryptsetup luksDump --dump-json-metadata "${luks}" \
+        | jq -r '[.tokens[] | select(.type == "systemd-tpm2") | .["tpm2-pcrs"][]?] | unique | join("+")')"
+    if [[ -n ${pcrs} ]]; then
+        step "Secure Boot is enforced: binding the TPM2 to PCRs ${pcrs}"
+        echo "The PIN will only work if CachyOS boots with these same values:"
+        for i in ${pcrs//+/ }; do echo "  PCR ${i}: $(< "/sys/class/tpm/tpm0/pcr-sha256/${i}")"; done
+        echo "(in CachyOS: cat /sys/class/tpm/tpm0/pcr-sha256/N)"
+    elif [[ -n ${old_pcrs} ]]; then
+        echo "WARNING: Secure Boot is disabled. The TPM2 is bound to PCRs ${old_pcrs};" \
+             "the new enrollment will NOT be bound to any."
+        read -rp "Type 'yes' to continue: " answer || true
+        [[ ${answer:-} == yes ]] || die "Not confirmed; nothing has been changed"
+    fi
+
     step "Current key slots of ${luks}"
     systemd-cryptenroll "${luks}"
 
@@ -117,7 +137,7 @@ reset_tpm() {  # <disco>
     echo "Connect ONE FIDO2 key: enter its PIN and touch it; then choose the new TPM2 PIN"
     # Argon2id barato (decisiones §17): por defecto, gigas de RAM por cada PIN
     systemd-cryptenroll --unlock-fido2-device=auto \
-        --tpm2-device=auto --tpm2-with-pin=yes --tpm2-pcrs= \
+        --tpm2-device=auto --tpm2-with-pin=yes --tpm2-pcrs="${pcrs}" \
         --tpm2-public-key= --tpm2-pcrlock= \
         --tpm2-argon2id-memory=256M --tpm2-argon2id-iter-time=500ms \
         --wipe-slot=tpm2 "${luks}"
@@ -128,6 +148,8 @@ reset_tpm() {  # <disco>
     step "Key slots of ${luks}"
     systemd-cryptenroll "${luks}"
     step "TPM2 PIN reset"
+    echo "The LUKS2 header has changed: make a new backup of it (cryptsetup luksHeaderBackup)"
+    echo "and delete the old one, which still has the previous credentials."
 }
 
 # La clave es la del propio sistema (/var/lib/secureboot): no hace falta db.luks

@@ -31,7 +31,7 @@
 #
 # Formato de las capas: docs/build.md, sección «Perfiles y componentes».
 #
-# Uso: sudo ./pixmatic_autoinstall/build.sh -P <perfil> [-s] [-k <dir>] [-d [-y]] [opciones de buildiso.sh salvo -p]
+# Uso: sudo ./pixmatic_autoinstall/build.sh -P <perfil> [-u] [-k <dir>] [-d [-y]] [opciones de buildiso.sh salvo -p]
 
 set -e
 
@@ -42,9 +42,9 @@ source "${src_dir}/util-msg.sh"
 import "${src_dir}/util.sh"
 
 usage() {
-    echo "Usage: ${0##*/} -P <profile> [-s] [-k <dir>] [-d [-y]] [buildiso.sh options except -p]"
+    echo "Usage: ${0##*/} -P <profile> [-u] [-k <dir>] [-d [-y]] [buildiso.sh options except -p]"
     echo '    -P <profile>       profile from pixmatic_autoinstall/profiles/ (required)'
-    echo '    -s                 sign the UKI of the ISO with the Secure Boot db key (components/secureboot)'
+    echo '    -u                 do not sign the UKI of the ISO (signed by default with components/secureboot)'
     echo '    -k <dir>           Secure Boot keys (default: ~/refind_boot/secureboot of the repo owner)'
     echo '    -d                 also write the installer to its internal partition'
     echo '    -y                 with -d, do not ask before erasing that partition'
@@ -55,18 +55,18 @@ usage() {
 
 check_root "$0" "$@"
 
-# -P, -s, -k, -d e -y son nuestros; el resto se reenvía a buildiso.sh (mismas letras que su
+# -P, -u, -k, -d e -y son nuestros; el resto se reenvía a buildiso.sh (mismas letras que su
 # getopts, salvo -p, que lo fija este script).
 pix_profile=""
 keys_dir=""
-pix_sign=0
+pix_sign=1
 write_partition=""
 write_args=()
 buildiso_args=()
-while getopts 'P:p:k:sdycvhrw' arg; do
+while getopts 'P:p:k:udycvhrw' arg; do
     case "${arg}" in
         P) pix_profile="${OPTARG}" ;;
-        s) pix_sign=1 ;;
+        u) pix_sign=0 ;;
         k) keys_dir="${OPTARG}" ;;
         d) write_partition=1 ;;
         y) write_args+=("-y") ;;
@@ -184,7 +184,7 @@ done
 # Componente secureboot: arranque con UKI y squashfs verificado
 use_uki=""
 [[ " ${layers[*]} " != *" ${pix_dir}/components/secureboot "* ]] || use_uki=1
-(( ! pix_sign )) || [[ -n "${use_uki}" ]] || die "-s requires the component secureboot in the profile"
+[[ -n "${use_uki}" ]] || pix_sign=0
 (( ! pix_sign )) || secureboot_files+=(db.luks db.pem)
 if (( ${#secureboot_files[@]} )); then
     # Como root, ~ no es el del usuario: el dueño del repo
@@ -192,16 +192,15 @@ if (( ${#secureboot_files[@]} )); then
     [[ -n "${keys_dir}" ]] || keys_dir="${real_keys_dir}"
     [[ -f "${keys_dir}/SHA256SUMS" ]] || die "Secure Boot keys not found in [%s] (see -k)" "${keys_dir}"
     keys_dir="$(realpath "${keys_dir}")"
-    # Una ISO firmada con la db real vale para siempre en el equipo: no se firma
-    # hasta haber probado la autenticación del live (decisiones §18; lo quitará
-    # la entrega 4)
-    if (( pix_sign )) && cmp -s "${keys_dir}/db.pem" "${real_keys_dir}/db.pem"; then
-        die "Refusing to sign with the real keys: the authentication of the live system has not been tested yet. Use test keys (test-keys.sh and -k <dir>)"
+    # La partición interna es la del equipo real: ahí solo vale la db real
+    if [[ -n "${write_partition}" ]] && (( pix_sign )) \
+            && ! cmp -s "${keys_dir}/db.pem" "${real_keys_dir}/db.pem"; then
+        die "-d with keys other than %s: that installer would not boot" "${real_keys_dir}"
     fi
 fi
 if [[ -n "${use_uki}" ]]; then
     type -P ukify > /dev/null || die "ukify not found: install systemd-ukify"
-    (( ! pix_sign )) || type -P sbverify > /dev/null || die "sbverify not found: install sbsigntools"
+    (( ! pix_sign )) || type -P sbverify > /dev/null || die "sbverify not found: install sbsigntools (or build with -u)"
 fi
 # Suma de un fichero de claves según SHA256SUMS
 check_key_file() {  # <directorio> <fichero>
@@ -435,5 +434,6 @@ msg "ISO in [${out_dir}]"
 # 8. Volcado en la partición interna. Si falla o no se confirma, la ISO ya
 # está en su sitio y se puede repetir solo este paso con write-partition.sh.
 if [[ -n "${write_partition}" ]]; then
+    (( pix_sign )) || write_args+=("-u")
     "${pix_dir}/write-partition.sh" "${write_args[@]}" "${out_dir}/${iso_name}.iso"
 fi
