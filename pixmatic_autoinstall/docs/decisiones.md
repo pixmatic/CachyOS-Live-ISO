@@ -339,6 +339,13 @@ añade estos repos.
     mismo a la inversa (autologin **solo** si el disco está cifrado, porque
     la frase de LUKS es la frontera de autenticación,
     [auditoria-omarchy.md](auditoria-omarchy.md)).
+  - **`polkit` en `extra_packages`** (2026-12-26): sin él, `Ctrl+Alt+F2` no
+    hace nada en Hyprland. Hyprland pide el cambio de consola a logind
+    (`SwitchTo`, por libseat), logind consulta a polkit
+    (`org.freedesktop.login1.chvt`, permitido a la sesión activa) y, si polkit
+    no está, lo deniega a quien no sea root. Con los escritorios oficiales
+    llega como dependencia; en el sistema mínimo no lo trae nada. Sin agente
+    gráfico: las acciones que pidan autenticación siguen sin diálogo.
   - Si chezmoi (Fase 6) gestiona `~/.config/fish/`, tendrá que incluir este
     fichero o su equivalente.
   - Sin dotfiles en `/etc/skel`, tras `useradd -m` el script copia la config
@@ -406,7 +413,8 @@ añade estos repos.
   instalado se activa `sshd.service`: **desviación deliberada**, porque
   Calamares lo instala pero no lo activa; si se marca, es para usarlo. Con el
   `sshd_config` del paquete (`PermitRootLogin prohibit-password`,
-  `PasswordAuthentication yes`): el usuario entra con contraseña, root no.
+  `PasswordAuthentication yes`): el usuario entra con contraseña, root no
+  (desde el 2026-12-26, solo con claves: §17).
   Con `ufw` activo, el puerto 22 queda bloqueado. Antes, `firewall` activaba ufw y
   `ssh_server` (2026-11-17, para depurar) instalaba `openssh`, escribía
   `/etc/ssh/sshd_config.d/20-pixmatic.conf` (`PermitRootLogin yes`,
@@ -1124,3 +1132,113 @@ Decisión del usuario. Sustituye lo que digan §10-§14 sobre `PIXMATIC_DISK`,
 - La partición del instalador (§14), igual: su PARTUUID, que fija
   `raid-setup.sh`, es una constante de `write-partition.sh`.
 - Si se cambian esos identificadores en `refind_boot`, hay que cambiarlos aquí.
+
+## 17. Autenticación sin contraseña, con las credenciales del LUKS2 (2026-12-25)
+
+Decisión del usuario. **Implementado; probado el paquete con el TPM y las llaves
+reales, pero no una instalación completa** (Fase 5b). Ni el usuario ni
+root tienen contraseña: `sudo`, polkit, hyprlock y el login de consola piden
+el PIN del TPM y, si falla, una llave FIDO2. Son las mismas credenciales que
+abren el disco (§12): no hay un segundo registro.
+
+- **Comprobación contra la cabecera LUKS2**: una credencial vale si abre su
+  token (`systemd-tpm2` o `systemd-fido2`) con `crypt_activate_by_token_pin()`
+  de libcryptsetup sin nombre de volumen, es decir, sin activar nada; lo mismo
+  que `cryptsetup open --test-passphrase --token-only` en `pixmatic-rescue`.
+  La cabecera es la del volumen `root` ya abierto (`crypt_init_by_name`), no
+  un dispositivo buscado por etiqueta.
+- **Servicio root activado por socket**: es el único que accede al TPM, a las
+  llaves y a la cabecera. Así no hay binarios setuid (hyprlock corre como el
+  usuario) ni hay que abrir dispositivos en el sandbox de
+  `polkit-agent-helper@.service`. Solo atiende a root y al usuario configurado
+  (`SO_PEERCRED`), y solo autentica a ese usuario.
+- **Módulo PAM propio**, no `pam_exec`: hacen falta dos preguntas separadas.
+  El PIN del TPM **nunca** se envía a una llave (gastaría sus intentos; §12).
+  Intro en blanco pasa a la llave sin gastar un intento del TPM. hyprlock no
+  muestra los mensajes informativos de PAM, así que el aviso de tocar la
+  llave va en el texto de la pregunta.
+- **Métodos por servicio**, como argumento del módulo. Se empieza por la
+  opción cómoda: PIN o llave en todos. La estricta (llave obligatoria en
+  `sudo` y polkit, frente a malware que capture el PIN) sería solo un cambio
+  en PAM.
+- **Solo tokens con PIN**: un token inscrito sin PIN se abre con cualquier
+  texto, así que se ignoran los que no lo exijan (y, en las llaves, el toque).
+- **Límite de intentos en el servicio**: los fallos del PIN cuentan para el
+  bloqueo global del TPM, compartido con el arranque, y acertar no los borra.
+  El servicio no prueba el PIN si el TPM ya lleva la mitad de su límite, para
+  que un proceso del usuario no pueda provocar el bloqueo. Además, 5 fallos
+  seguidos del PIN (3 de la llave) bloquean ese método 10 minutos; una llave
+  correcta desbloquea también el PIN. Un PIN del TPM erróneo se vuelve a
+  preguntar, hasta 3 veces, antes de pasar a la llave.
+- **Una sola llave conectada**: con varias, el PIN iría a la primera inscrita y
+  podría gastar sus intentos sin que se note. El servicio no lo envía, y el
+  módulo termina antes de pedirlo.
+- **Paquete local** (`packages/pixmatic-auth/`), no ficheros sueltos: así
+  pacman no actualiza `libcryptsetup` a una versión incompatible. Se instala
+  con `pacman -U` después del `pacstrap`: excepción deliberada al `pacstrap`
+  único (§5), porque no está en ningún repo. Instalarlo no cambia el PAM.
+- **Coste de Argon2id del PIN: 256 MiB y 500 ms** (2026-12-25). Hay dos derivaciones distintas:
+  - La de la **ranura** LUKS2: PBKDF2 con 1000 iteraciones en las cinco (TPM2,
+    tres FIDO2 y, entonces, recuperación). Correcto: las abren secretos de alta entropía.
+  - La del **PIN**, en el token `systemd-tpm2`, antes de enviarlo al TPM:
+    desde systemd 262, `--tpm2-with-pin=yes` usa Argon2id, calibrado a 2 s y
+    hasta la mitad de la RAM. En la copia de la cabecera del T710:
+    `tpm2_argon2id_memcost` 10552745199 (9,8 GiB), 2 iteraciones, 20 hilos.
+    `luksDump` sin `--dump-json-metadata` no basta para descartarlo.
+
+  Se paga en cada comprobación: al arrancar no importa, en cada `sudo` sí
+  (medido con un coste similar: 2 s y 9,9 GiB). Se fija al inscribir, con
+  `--tpm2-argon2id-memory=256M --tpm2-argon2id-iter-time=500ms`. No debilita el límite de intentos, que es del TPM; reduce la
+  protección si alguien extrae el secreto del TPM. `pixmatic-rescue tpm`
+  (§13) y `cachyos-disk-setup.sh` ya lo usan. Aplicado al rehacer el
+  disco (2026-12-26): 256 MiB, 34 iteraciones.
+- **`refind_boot` es otro proyecto**: desde aquí no se modifican sus ficheros.
+  Lo que dependa de él se anota aquí y lo traslada el usuario.
+- **Límites del TPM del equipo de destino** (los fija `refind_boot`): 6 fallos
+  desde el 2026-12-26 (antes, 3), cambiado por el usuario, y se recupera 1
+  cada 24 h con el equipo encendido, sin contraseña para ponerlo a cero. Con la regla de la mitad, el servicio
+  admite **3 fallos del PIN** y reserva 3 para el arranque, los que da
+  `cryptsetup`; después, en la sesión solo vale la llave hasta que el TPM
+  olvide un fallo. Un proceso del usuario puede gastar esos 3 fallos.
+  **Aceptado por el usuario**: se mantiene el PIN en la sesión, con la llave
+  de reserva. Descartado, por ahora: solo la llave (`methods=fido2`).
+- **Cuentas bloqueadas (`!`), no con contraseña vacía**: el `pam_unix` de
+  Arch lleva `nullok`. Desaparecen `user_pass` y `root_pass` de
+  `settings.jsonc`, y con ellas el problema de no publicarlas.
+- **Reinstalar no exige volver a inscribir nada**: el instalador no toca la
+  cabecera. Hay que hacerlo si se rehace el LUKS2, tras un *TPM clear* (§13) o
+  si se restablece una llave.
+
+Qué cambia el instalador en el sistema: instala el paquete, pone el usuario en
+`/etc/pixmatic/auth.conf`, activa `pixmatic-auth.socket`, sustituye el bloque
+`auth` de `/etc/pam.d/system-auth` (único fichero de otro paquete que se edita;
+si `pambase` lo cambia, saldrá un `.pacnew`) y bloquea las dos cuentas. Antes de
+formatear comprueba que el paquete se puede instalar desde los repos actuales.
+
+Consecuencias aceptadas:
+
+- Sin `su` a root (se usa `sudo -i`) ni consola de emergencia de systemd: root
+  está bloqueado. El rescate es el del live (§11).
+- `chsh`, `chfn` y `vlock` usan `pam_unix` directamente y dejan de servir al
+  usuario; los dos primeros, con `sudo`.
+- SSH, si se instala, solo con claves.
+- **Sin clave de recuperación** (decisión del usuario, 2026-12-26, en
+  `refind_boot`; sustituye lo que digan §12 y §13): el LUKS2 solo se abre con
+  el TPM2 + PIN o con una de las tres llaves FIDO2. Si fallan el TPM y todas
+  las llaves, los datos se pierden. Al arrancar, gpt-auto no prueba las llaves
+  (§12): si falla el PIN, hay que usar el live con una llave.
+- Quien capture el PIN en la sesión tiene también el del disco, aunque
+  necesita el equipo.
+- Hay código de autenticación propio que revisar y mantener.
+
+Descartados: `pinpam` (AUR; PIN aparte del LUKS2, y sin PIN registrado
+cualquier proceso del usuario puede crear uno), `libpamtpmpin` (AUR; su
+ayudante setuid deja al usuario poner a cero el contador de fallos) y
+`pam-u2f` (oficial, pero con un registro de llaves propio).
+
+**Copia de la cabecera** (`cryptsetup luksHeaderBackup`), recomendada y fuera
+del equipo: sin cabecera no sirve ninguna credencial. Hacerla solo cuando
+`cachyos-disk-setup.sh` haya terminado (antes existe la ranura temporal),
+y renovarla al cambiar credenciales: la copia antigua conserva las revocadas.
+Tras rehacer el LUKS2, la copia anterior no vale aunque el UUID sea el mismo
+(la clave maestra es otra): restaurarla haría perder los datos.

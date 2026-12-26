@@ -1,0 +1,45 @@
+[Unit]
+Description=Check a LUKS2 credential
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/lib/pixmatic/pixmatic-authd
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+# Contadores de fallos, compartidos entre instancias
+RuntimeDirectory=pixmatic-auth
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+RuntimeMaxSec=80
+
+# Solo lo necesario: consultar device-mapper, leer la cabecera, el TPM y las
+# llaves (hidraw)
+DevicePolicy=closed
+DeviceAllow=/dev/mapper/control rw
+DeviceAllow=block-* r
+DeviceAllow=/dev/tpmrm0 rw
+DeviceAllow=char-hidraw rw
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_IPC_LOCK
+ReadWritePaths=-/run/cryptsetup
+LimitCORE=0
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077

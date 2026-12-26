@@ -12,6 +12,8 @@
 #   3. genera la lista de paquetes: el packages.x86_64 de la capa que lo
 #      tenga (si ninguna, el packages_desktop.x86_64 de upstream) con los
 #      packages.remove y packages.add de todas las capas
+#      y compila los paquetes propios (packages/<nombre>/) que listen los
+#      packages.local de las capas, en /usr/local/share/pixmatic/packages/
 #   4. añade los profiledef.append.sh de las capas al final de profiledef.sh
 #   5. valida el settings.jsonc de la última capa que lo tenga y lo copia tal
 #      cual, con comentarios, a /etc/pixmatic/settings.jsonc
@@ -130,7 +132,7 @@ for layer in "${layers[@]}"; do
                 [[ "${layer}" == "${profile_dir}" ]] \
                     || die "components.list is only allowed in profiles: [%s]" "${entry}" ;;
             remove.list|archiso|packages.x86_64|packages.remove|packages.add|profiledef.append.sh|\
-            settings.jsonc|prepare_profile.sh|prepare_profile.upstream|pacman.conf.upstream|*.md) ;;
+            packages.local|settings.jsonc|prepare_profile.sh|prepare_profile.upstream|pacman.conf.upstream|*.md) ;;
             *) die "Unknown file in layer: [%s]" "${entry}" ;;
         esac
     done
@@ -252,6 +254,35 @@ done
 # El prepare_profile() de upstream copia packages_desktop.x86_64 sobre
 # packages.x86_64: se deja igual para que use esta misma lista.
 cp "${packages}" "${tree_dir}/archiso/packages_desktop.x86_64"
+
+# 3b. Paquetes propios. makepkg se niega a ejecutarse como root: los compila el
+# dueño del repo, en un directorio temporal. Van a la ISO con nombre fijo, para
+# que el instalador los instale con pacman -U.
+build_local_package() {  # <nombre>
+    local name="$1" owner tmp built
+    [[ -f "${pix_dir}/packages/${name}/PKGBUILD" ]] || die "Local package not found: [%s]" "packages/${name}"
+    owner="$(stat -c %U "${pix_dir}")"
+    [[ "${owner}" != root ]] || die "%s belongs to root: makepkg needs a regular user" "${pix_dir}"
+    tmp="$(mktemp -d)"
+    chown "${owner}:" "${tmp}"
+    msg2 "Building local package [${name}]"
+    if ! (cd "${pix_dir}/packages/${name}" && runuser -u "${owner}" -- env BUILDDIR="${tmp}/build" \
+            PKGDEST="${tmp}" SRCDEST="${tmp}" LOGDEST="${tmp}" PKGEXT=.pkg.tar.zst makepkg -f --noconfirm); then
+        rm -rf "${tmp}"
+        die "makepkg failed for %s" "${name}"
+    fi
+    built=("${tmp}/${name}"-[0-9]*.pkg.tar.zst)
+    [[ ${#built[@]} -eq 1 && -f "${built[0]}" ]] || die "Expected one package file for %s" "${name}"
+    install -Dm644 "${built[0]}" "${tree_dir}/archiso/airootfs/usr/local/share/pixmatic/packages/${name}.pkg.tar.zst"
+    rm -rf "${tmp}"
+}
+for layer in "${layers[@]}"; do
+    [[ -f "${layer}/packages.local" ]] || continue
+    while read -r pkg; do
+        valid_name "${pkg}" || die "Invalid local package name [%s]" "${pkg}"
+        build_local_package "${pkg}"
+    done < <(list_entries "${layer}/packages.local")
+done
 
 # 4. profiledef.sh
 for layer in "${layers[@]}"; do

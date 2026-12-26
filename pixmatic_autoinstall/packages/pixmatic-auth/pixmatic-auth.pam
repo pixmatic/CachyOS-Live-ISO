@@ -1,0 +1,7 @@
+#%PAM-1.0
+# Servicio de prueba de pixmatic-auth-check: solo pam_pixmatic.so
+auth      sufficient  pam_pixmatic.so
+auth      required    pam_deny.so
+account   required    pam_deny.so
+password  required    pam_deny.so
+session   required    pam_deny.so

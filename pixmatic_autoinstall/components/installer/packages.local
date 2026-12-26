@@ -1,0 +1,4 @@
+# Paquetes propios (pixmatic_autoinstall/packages/<nombre>/) que build.sh
+# compila y deja en /usr/local/share/pixmatic/packages/ del live. No se instalan
+# en el live: pixmatic-install los instala en el sistema con pacman -U.
+pixmatic-auth

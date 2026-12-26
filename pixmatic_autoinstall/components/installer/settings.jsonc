@@ -24,10 +24,8 @@
 //  - Las claves marcadas "NO IMPLEMENTADA" son de fases futuras: el script
 //    aún no las lee.
 //
-// CONTRASEÑAS: el repo es público. user_pass y root_pass llevan CHANGEME
-// hasta que definamos cómo inyectar secretos en la build; el instalador las
-// usa tal cual, así que hay que cambiarlas (p. ej. en el live) antes de
-// instalar.
+// Sin contraseñas (decisiones §17): el usuario y root quedan bloqueados, y
+// sudo, polkit y el login piden el PIN del TPM o una llave FIDO2, los del LUKS2.
 {
     // ======================================================================
     // Usuarios
@@ -41,14 +39,6 @@
     // Nombre completo del usuario (campo GECOS).
     // Valores: texto. Por defecto: vacío.
     // "user_fullname": "Pixmatic",
-
-    // Contraseña del usuario. Se usa tal cual (no se pregunta).
-    // Valores: texto plano.
-    "user_pass": "a",
-
-    // Contraseña de root. Se usa tal cual (no se pregunta).
-    // Valores: texto plano.
-    "root_pass": "a",
 
     // ======================================================================
     // Fases futuras (NO IMPLEMENTADAS)
@@ -132,8 +122,7 @@
     // Calamares se activan solo si su paquete está instalado: con "ufw", el
     // cortafuegos queda activo (deny incoming, allow outgoing; bloquea el
     // puerto 22). Con "openssh", sshd queda activo (desviación: Calamares no
-    // lo activa), con la config del paquete: el usuario entra con contraseña;
-    // root, no. Sin "networkmanager", la red va con systemd-networkd (DHCP
+    // lo activa), solo con claves: no hay contraseñas. Sin "networkmanager", la red va con systemd-networkd (DHCP
     // en toda Ethernet física, sin Wi-Fi) y systemd-resolved (desviación,
     // decisiones §8).
     "additional_packages": {
@@ -359,5 +348,7 @@
     // pacman.conf de la instalación (CachyOS, Arch y [chaotic-aur]; no el
     // AUR); se validan antes de borrar el disco.
     // Valores: array de nombres de paquete. Por defecto: [].
-    "extra_packages": []
+    // polkit: sin él, logind no deja a Hyprland cambiar de consola
+    // (Ctrl+Alt+F2), decisiones §7.
+    "extra_packages": ["polkit"]
 }

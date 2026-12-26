@@ -15,7 +15,7 @@
 # Disco (decisiones §12 y §16): el que tiene el GUID de GPT fijado en
 # /usr/local/lib/pixmatic/disk.sh, preparado
 # antes y una sola vez por un script externo (GPT con ESP y raíz LUKS2
-# desbloqueable con TPM2 + PIN, llaves FIDO2 o clave de recuperación). El
+# desbloqueable con TPM2 + PIN o llaves FIDO2). El
 # instalador no particiona ni toca la cabecera LUKS: comprueba que el disco
 # está preparado, pide el PIN del TPM para abrir el LUKS (la única
 # intervención) y formatea la ESP y el contenido del LUKS, con discard antes
@@ -73,12 +73,13 @@ gaming_packages="$(cfg gaming_packages false)"
 gaming_pkgs=(cachyos-gaming-meta cachyos-gaming-applications)
 username="$(cfg user_name)"
 user_fullname="$(cfg user_fullname "")"
-user_pass="$(cfg user_pass)"
-root_pass="$(cfg root_pass)"
 
 mnt="/mnt"
 log="/var/log/pixmatic-install.log"   # en el live; se copia al target al final
 uki="EFI/BOOT/BOOTX64.EFI"            # relativa a la ESP; es la ruta que carga rEFInd
+# Paquete propio con la autenticación sin contraseña (decisiones §17); lo
+# compila build.sh
+auth_pkg="/usr/local/share/pixmatic/packages/pixmatic-auth.pkg.tar.zst"
 mapper="root"                         # nombre que usa gpt-auto para la raíz LUKS
 opts="noatime,compress=zstd:1"        # montaje de btrfs (Calamares en NVMe, NCI en SSD)
 
@@ -208,6 +209,7 @@ EOF
 
 [[ ${EUID} -eq 0 ]] || die "Run as root"
 [[ -d /sys/firmware/efi ]] || die "UEFI only"
+[[ -r ${auth_pkg} ]] || die "missing ${auth_pkg}"
 # Disco: se busca por el GUID de su GPT (disk.sh). Tiene que estar
 # preparado (ESP + LUKS2 con TPM2 y allow-discards): fija ${pixmatic_esp} y ${pixmatic_luks}
 disk="$(pixmatic_find_disk)"
@@ -217,8 +219,7 @@ luks="${pixmatic_luks}"
 curl -sf --retry 5 --retry-all-errors --retry-delay 3 -o /dev/null https://cachyos.org \
     || die "No network connection"
 
-# Sin preguntas: las contraseñas se usan tal cual vienen en settings.jsonc
-# y no se pide confirmación antes de formatear (la pide el menú)
+# No se pide confirmación antes de formatear (la pide el menú)
 lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,PARTTYPENAME "${disk}"
 
 # A partir de aquí, todo a pantalla y al log
@@ -248,8 +249,7 @@ lsblk -lno NAME,TYPE "${disk}" | tac | awk '$2 == "crypt" || $2 == "lvm" { print
 # El mapper de la raíz, por si quedó abierto sin estar ya ligado al disco
 cryptsetup close "${mapper}" 2> /dev/null || true
 
-# Única intervención: TPM2 + PIN (si falla, llave FIDO2 o clave de
-# recuperación). Al principio, para que el resto vaya desatendido; abrir no
+# Única intervención: TPM2 + PIN (si falla, llave FIDO2). Al principio, para que el resto vaya desatendido; abrir no
 # escribe nada en el disco. Las opciones persistentes de la cabecera
 # (allow-discards, sin workqueues) se aplican solas.
 pixmatic_luks_open "${luks}" "${mapper}"
@@ -320,6 +320,12 @@ if ! resolved="$(pacman --config "${pacconf}" --dbpath "${work}/db" -Sp --print-
     die "The package list cannot be installed from the current repos (see above); nothing has been written to ${disk}"
 fi
 resolved=" $(tr '\n' ' ' <<< "${resolved}") "
+# El paquete propio, contra los mismos repos: si pide una versión de biblioteca
+# que ya no está (build antigua), se sabe antes de formatear
+if ! auth_check="$(pacman --config "${pacconf}" --dbpath "${work}/db" -U --print "${auth_pkg}")"; then
+    printf '%s\n' "${auth_check}" >&2
+    die "${auth_pkg##*/} cannot be installed from the current repos (see above): rebuild the ISO; nothing has been written to ${disk}"
+fi
 installs() { [[ ${resolved} == *" $1 "* ]]; }
 
 # --- 4. Formateo: ESP y btrfs en el LUKS (decisiones §4 y §12) --------------
@@ -406,7 +412,8 @@ EOF
 
 # Sin /etc/crypttab propio (decisiones §12): gpt-auto desbloquea la raíz
 # (/dev/gpt-auto-root-luks -> mapper "root") con tpm2-device=auto, que pide
-# el PIN del TPM2 y, si falla, la frase (la clave de recuperación). Las
+# el PIN del TPM2 y, si falla, una frase (no hay ninguna: con una llave, desde
+# el live). Las
 # opciones persistentes de la cabecera (allow-discards, sin workqueues) se
 # aplican solas.
 
@@ -527,9 +534,15 @@ if installs ufw; then
 fi
 # sshd si openssh está instalado (subgrupo "Some applications selection").
 # Desviación deliberada (decisiones §8): Calamares lo instala pero no lo
-# activa. Con el sshd_config del paquete (root sin contraseña no entra; el
-# usuario, con contraseña). Con ufw activo, el puerto 22 queda bloqueado.
+# activa. Solo con claves: no hay contraseñas (decisiones §17), y la
+# autenticación local no debe pedirse por la red. Con ufw activo, el puerto
+# 22 queda bloqueado.
 if installs openssh; then
+    install -Dm644 /dev/stdin "${mnt}/etc/ssh/sshd_config.d/10-pixmatic.conf" <<'EOF'
+# pixmatic-install: solo claves (decisiones §17)
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+EOF
     systemctl --root="${mnt}" enable sshd.service
 fi
 # Red sin NetworkManager (desviación deliberada, decisiones §8): si no se
@@ -550,8 +563,42 @@ step "Creating user ${username}"
 in_target groupadd -r nopasswdlogin
 in_target useradd -m -U -s /bin/fish -K UMASK=077 -c "${user_fullname}" \
     -G wheel,rfkill,sys,users,lp,video,network,storage,audio,nopasswdlogin "${username}"
-# chpasswd usa yescrypt (ENCRYPT_METHOD de login.defs), como Calamares
-printf '%s:%s\n' "${username}" "${user_pass}" root "${root_pass}" | in_target chpasswd
+
+# Sin contraseñas (desviación, decisiones §17): el PIN del TPM2 o una llave
+# FIDO2 de la cabecera LUKS2, con el paquete propio pixmatic-auth. Aparte del
+# pacstrap único porque no está en ningún repo.
+step "Setting up passwordless authentication"
+install -Dm644 "${auth_pkg}" "${mnt}/var/cache/pacman/pkg/${auth_pkg##*/}"
+in_target pacman -U --noconfirm "/var/cache/pacman/pkg/${auth_pkg##*/}"
+sed -i "s/^user=.*/user=${username}/" "${mnt}/etc/pixmatic/auth.conf"
+grep -qx "user=${username}" "${mnt}/etc/pixmatic/auth.conf" || die "could not set the user in auth.conf"
+systemctl --root="${mnt}" enable pixmatic-auth.socket
+# system-auth (pambase), que incluyen sudo, login, polkit y hyprlock: solo se
+# cambia el bloque auth. Sin pam_unix (no hay contraseñas) ni pam_faillock (los
+# intentos los limitan el servicio, el TPM y las llaves).
+pam_conf="${mnt}/etc/pam.d/system-auth"
+grep -Eq '^auth.*pam_unix\.so' "${pam_conf}" && grep -Eq '^-?account' "${pam_conf}" \
+    || die "unexpected ${pam_conf#"${mnt}"}: pambase has changed"
+{
+    cat <<'EOF'
+#%PAM-1.0
+# Bloque auth de pixmatic-install (decisiones §17); el resto, de pambase
+
+auth       [success=1 default=ignore]  pam_pixmatic.so
+auth       requisite                   pam_deny.so
+auth       optional                    pam_permit.so
+auth       required                    pam_env.so
+
+EOF
+    sed -nE '/^-?account/,$p' "${pam_conf}"
+} > "${work}/system-auth"
+install -m644 "${work}/system-auth" "${pam_conf}"
+# Bloqueadas, no vacías: el shadow de Arch trae a root sin contraseña, y un
+# servicio que use pam_unix directamente (su) la aceptaría
+for user in root "${username}"; do
+    in_target usermod -p '!*' "${user}"
+    grep -q "^${user}:!\*:" "${mnt}/etc/shadow" || die "could not lock the password of ${user}"
+done
 
 # Config de Hyprland sin dotfiles en /etc/skel (sin cachyos-hypr-noctalia,
 # decisiones §7): la de ejemplo del paquete, la misma que Hyprland generaría

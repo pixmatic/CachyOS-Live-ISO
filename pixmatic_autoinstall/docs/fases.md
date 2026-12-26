@@ -164,7 +164,8 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       aplicaciones y temas, todos comentados), tras cerrar la Fase 3.
 - [x] Instalador sin preguntas (2026-11-17): sin confirmación y con las
       contraseñas tal cual de `settings.jsonc`.
-- [ ] Inyección de contraseñas sin publicarlas (el repo es público).
+- [x] Inyección de contraseñas sin publicarlas: ya no hace falta, el sistema
+      no tiene contraseñas (Fase 5b).
 - [x] Menú al entrar en el live, en tty1 y por SSH (2026-11-17,
       `pixmatic-menu`,
       [decisiones.md §10](decisiones.md#10-menú-del-live-2026-11-17)):
@@ -196,7 +197,7 @@ El plan anterior (clave vacía e inscripción del TPM en el primer arranque)
 queda descartado. Pendiente, en la primera instalación de prueba:
 
 - [ ] Al arrancar, gpt-auto pide el PIN del TPM2 y abre la raíz; con un PIN
-      erróneo, acaba pidiendo la clave de recuperación.
+      erróneo, acaba pidiendo una frase, que no existe (decisiones §17).
 - [x] *Restablecer PIN del TPM* en el menú del live (2026-12-22,
       decisiones §13): `pixmatic-rescue tpm` desbloquea con una llave
       FIDO2, inscribe el TPM2 con un PIN nuevo y borra el slot TPM2
@@ -205,10 +206,56 @@ queda descartado. Pendiente, en la primera instalación de prueba:
       LUKS2; con la opción y una YubiKey, el PIN nuevo abre el LUKS2 al
       arrancar y `systemd-cryptenroll <partición>` muestra un solo slot
       `tpm2`.
-- [ ] TRIM en todas las capas (`lsblk --discard`, `dmsetup table root` con
-      `allow_discards`, `discard=async` en `findmnt -no OPTIONS /`).
+- [x] TRIM en todas las capas (`dmsetup table root` con `allow_discards`,
+      `discard=async` en `findmnt -no OPTIONS /`; el usuario, 2026-12-26).
+
+## Fase 5b: autenticación sin contraseña
+
+Usuario y root sin contraseña; `sudo`, polkit, hyprlock y consola validan el
+PIN del TPM o una llave FIDO2 contra la cabecera LUKS2
+([decisiones.md §17](decisiones.md#17-autenticación-sin-contraseña-con-las-credenciales-del-luks2-2026-12-25)).
+En este orden, para no quedarse sin `sudo` por un fallo del módulo:
+
+- [x] Diseño (2026-12-25).
+- [x] Paquete `pixmatic-auth` (2026-12-25, `packages/pixmatic-auth/`):
+      servicio, módulo PAM y `pixmatic-auth-check`, que prueba el módulo sin
+      tocar `sudo`. `test.sh` pasa con un LUKS2 en un fichero y un TPM
+      emulado; no cubre las llaves ni el sandbox de la unidad.
+- [x] Decidido (2026-12-25, decisiones §17): PIN y llave en la sesión, pese
+      al límite de fallos del TPM (6); Argon2id del PIN a 256 MiB y 500 ms.
+- [x] Ese coste en `pixmatic-rescue tpm` y en `cachyos-disk-setup.sh`
+      (proyecto `refind_boot`, revisado el 2026-12-26).
+- [x] Disco rehecho con ese coste (el usuario, 2026-12-26); cabecera
+      comprobada: TPM2 + PIN y tres llaves, sin clave de recuperación.
+- [x] Probado con el TPM, el LUKS2 del T710 y las tres llaves (el usuario,
+      2026-12-26): PIN bueno, malo y vacío; cada llave con un solo toque; PIN
+      de llave malo; sin llave.
+- [x] Rechazo con dos llaves conectadas, probado (el usuario, 2026-12-26).
+      Después se adelantó a antes de pedir el PIN de la llave (0.1.2).
+- [x] Build e instalador (2026-12-26): `packages.local`, `pacman -U`,
+      `system-auth`, cuentas bloqueadas y sin `user_pass` ni `root_pass`.
+- [x] ISO construida con el paquete y volcada en la partición interna
+      (2026-12-26).
+- [x] Instalación en el T710 (el usuario, 2026-12-26), sin inscribir nada:
+      `sudo` con el PIN y con llave, `sudo -i`, rechazo con dos llaves,
+      cuentas bloqueadas y `su` denegado. Ningún fallo nuevo en el TPM.
+- [x] Login de consola en tty2 con el PIN y con llave, entrando con
+      `sudo chvt 2` (el usuario, 2026-12-26).
+- [ ] Probar `Ctrl+Alt+F2` con `polkit` instalado (el usuario): faltaba, y sin
+      él logind deniega el cambio de consola a Hyprland (decisiones §7).
+- [ ] Probar polkit y hyprlock, cuando se instalen (Fase 3).
+- [ ] Más adelante: evitar que un malware que corra como el usuario capture
+      el PIN (p. ej. con un `sudo` falso en el `PATH`, un alias de fish o un
+      hyprlock o agente de polkit suplantado). Idea del usuario, por estudiar:
+      que algunos ficheros clave sean de root (configuración de fish y de
+      Hyprland, `PATH`). Ojo: en un directorio del usuario, un fichero de
+      root se puede renombrar y sustituir; haría falta proteger también el
+      directorio o usar `chattr +i`. Hay que ver el choque con chezmoi
+      (Fase 6). Alternativa ya disponible: `methods=fido2` en `sudo` y polkit.
 
 ## Fase 6: restauración de la configuración
 
-- [ ] `/etc` con **etckeeper** (repositorio git de `/etc`).
+- [ ] `/etc` con **etckeeper** (repositorio git de `/etc`). No debe
+      devolver un `shadow` con contraseñas ni un `system-auth` anterior a la
+      Fase 5b.
 - [ ] `$HOME` con **chezmoi** (dotfiles).

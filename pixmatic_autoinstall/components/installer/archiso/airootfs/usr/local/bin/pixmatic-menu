@@ -118,8 +118,8 @@ rescue() {  # tpm | shell
 
 con un PIN nuevo y se BORRARÁ el slot TPM2 anterior (el PIN
 actual dejará de valer). Hace falta UNA llave FIDO2 conectada
-(su PIN y un toque) para desbloquear el LUKS. Las llaves FIDO2
-y la clave de recuperación no cambian.
+(su PIN y un toque) para desbloquear el LUKS. Las llaves
+FIDO2 no cambian.
 
 ¿Continuar?" 0 0 || return
     else
@@ -160,8 +160,8 @@ La tabla de particiones y la cabecera LUKS no se tocan.
 
 ${parts}
 
-Al empezar se pedirá el PIN del TPM (o una llave FIDO2, o la clave de
-recuperación) para abrir el LUKS; el resto es automático.
+Al empezar se pedirá el PIN del TPM (o una llave FIDO2) para abrir
+el LUKS; el resto es automático.
 
 ¿Continuar con la instalación?" 0 0 || return
 

@@ -1,0 +1,15 @@
+[Unit]
+Description=Passwordless authentication with the LUKS2 credentials
+
+[Socket]
+ListenSequentialPacket=/run/pixmatic-auth.sock
+Accept=yes
+MaxConnections=16
+# El servicio comprueba quién llama (SO_PEERCRED)
+SocketMode=0666
+# Sin límite de activaciones: al superarlo, el socket quedaría en fallo y nadie
+# podría autenticarse. PollLimit (por defecto) solo frena.
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=sockets.target

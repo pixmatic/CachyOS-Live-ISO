@@ -13,7 +13,7 @@
 # El disco se busca por el GUID de su GPT, como en pixmatic-install
 # (decisiones §12 y §16), y tiene que estar
 # preparado (ESP y raíz LUKS2). shell monta el sistema como arranca: la raíz
-# LUKS2 (TPM2 + PIN; si falla, llave FIDO2 o clave de recuperación), su
+# LUKS2 (TPM2 + PIN; si falla, llave FIDO2), su
 # subvolumen por defecto en /mnt, los subvolúmenes de sus unidades .mount y
 # la ESP en /mnt/boot. Al terminar, bien o mal, lo desmonta todo y cierra el
 # LUKS. tpm no abre ni monta nada.
@@ -105,9 +105,11 @@ reset_tpm() {  # <disco>
 
     step "Enrolling the TPM2 with a new PIN and wiping the old TPM2 slot"
     echo "Connect ONE FIDO2 key: enter its PIN and touch it; then choose the new TPM2 PIN"
+    # Argon2id barato (decisiones §17): por defecto, gigas de RAM por cada PIN
     systemd-cryptenroll --unlock-fido2-device=auto \
         --tpm2-device=auto --tpm2-with-pin=yes --tpm2-pcrs= \
         --tpm2-public-key= --tpm2-pcrlock= \
+        --tpm2-argon2id-memory=256M --tpm2-argon2id-iter-time=500ms \
         --wipe-slot=tpm2 "${luks}"
 
     step "Checking the new TPM2 slot: enter the new PIN"

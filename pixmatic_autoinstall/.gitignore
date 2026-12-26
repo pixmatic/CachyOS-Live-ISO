@@ -3,3 +3,11 @@
 
 # Perfiles privados (p. ej. con contraseñas reales en settings.jsonc); ver docs/build.md
 /profiles/*-local/
+
+# Lo que generan make y makepkg en los paquetes propios
+/packages/*/src/
+/packages/*/pkg/
+/packages/*/*.pkg.tar.*
+/packages/pixmatic-auth/pixmatic-authd
+/packages/pixmatic-auth/pam_pixmatic.so
+/packages/pixmatic-auth/pixmatic-auth-check

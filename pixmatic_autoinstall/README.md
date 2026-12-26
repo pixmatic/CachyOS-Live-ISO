@@ -56,7 +56,11 @@ perfil vacío produce la ISO oficial de escritorio. Detalle en
     comentarios, para editarlo en el live; `pixmatic-install` quita las
     líneas `//` al leerlo) a la ISO como `/etc/pixmatic/settings.jsonc`
     (permisos 600).
-  - `packages.add`, `profiledef.append.sh` — sus paquetes y permisos.
+  - `packages.add`, `packages.local`, `profiledef.append.sh` — sus paquetes
+    (del live y propios) y permisos.
+- `packages/pixmatic-auth/` — paquete propio que instala el instalador:
+  autenticación sin contraseña con el PIN del TPM2 o las llaves FIDO2 del
+  LUKS2 (servicio, módulo PAM y `test.sh`; `docs/decisiones.md` §17).
 - `profiles/*-local/` — perfiles privados (ignorados por git).
 - `docs/` — auditorías de los instaladores oficiales, comparaciones,
   decisiones y el protocolo de sincronización con upstream (índice en

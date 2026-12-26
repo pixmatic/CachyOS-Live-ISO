@@ -70,8 +70,8 @@ pixmatic_disk_check() {  # <disco> [tpm2-optional]
         || { _pixmatic_bad "LUKS2 label is not ${pixmatic_luks_label}"; return 1; }
     meta="$(cryptsetup luksDump --dump-json-metadata "${luks}")"
     [[ ${tpm2_optional} == true ]] \
-        || jq -e '[.tokens[].type] | index("systemd-tpm2")' <<< "${meta}" > /dev/null \
-        || { _pixmatic_bad "no TPM2 token in the LUKS2 header"; return 1; }
+        || jq -e 'any(.tokens[]; .type == "systemd-tpm2" and .["tpm2-pin"] == true)' <<< "${meta}" > /dev/null \
+        || { _pixmatic_bad "no TPM2 token with PIN in the LUKS2 header"; return 1; }
     # TRIM a través de dm-crypt (decisiones §4): lo guarda la cabecera
     jq -e '.config.flags // [] | index("allow-discards")' <<< "${meta}" > /dev/null \
         || { _pixmatic_bad "the LUKS2 header lacks the allow-discards flag"; return 1; }
@@ -81,7 +81,8 @@ pixmatic_disk_check() {  # <disco> [tpm2-optional]
 
 # Abre el LUKS2 <partición> como /dev/mapper/<nombre>, siempre con
 # intervención del usuario: TPM2 + PIN; si falla, una llave FIDO2 (PIN y
-# toque); si falla, la clave de recuperación. Las opciones persistentes de la
+# toque); si falla, la clave de recuperación, solo si hay una inscrita (el
+# script de preparación ya no la crea, decisiones §17). Las opciones persistentes de la
 # cabecera (allow-discards, sin workqueues) se aplican solas. --token-only
 # con --token-type: cryptsetup pide el PIN de ese tipo de token y no pasa a
 # pedir la frase; cada tipo se prueba aparte para que el PIN del TPM no se
@@ -100,6 +101,7 @@ pixmatic_luks_open() {  # <partición> <nombre>
         cryptsetup open --token-only --token-type systemd-fido2 "${part}" "${name}" && return 0
         echo "WARNING: FIDO2 unlock failed"
     fi
+    [[ ${types} == *" systemd-recovery "* ]] || return 1
     # Sin preferencia de token, cryptsetup solo prueba los que no piden PIN
     # (ninguno) y después pide la frase: la clave de recuperación vale como tal
     echo "Unlocking ${part} with the recovery key"

@@ -69,6 +69,7 @@ para que una errata no se ignore en silencio:
 | `packages.x86_64` | lista de paquetes base, en lugar del `packages_desktop.x86_64` de upstream. Solo en una capa |
 | `packages.remove` | paquetes que se quitan de la lista; falla si alguno no está (errata o cambio de la lista base no seguido) |
 | `packages.add` | paquetes que se añaden; los que ya estén no se repiten (dos capas pueden necesitar el mismo) |
+| `packages.local` | paquetes propios (`packages/<nombre>/`) que se compilan y se dejan en el live, en `/usr/local/share/pixmatic/packages/<nombre>.pkg.tar.zst`, sin instalarlos |
 | `profiledef.append.sh` | se añade al final de `profiledef.sh`, en el orden de las capas |
 | `settings.jsonc` | configuración de `pixmatic-install`: se usa el de la **última** capa que lo tenga, entero (no se mezclan: se perderían los comentarios) |
 | `prepare_profile.sh` | sustituye al `prepare_profile()` de upstream. Solo en una capa, y exige `prepare_profile.upstream` |
@@ -85,8 +86,8 @@ Notas:
   `/etc/edition-tag` dice `desktop`, como en la ISO oficial). Con
   `prepare_profile.sh` propio, `-p pixmatic-<perfil>`.
 - **Perfiles privados**: los directorios `profiles/*-local/` están en
-  `pixmatic_autoinstall/.gitignore`, p. ej. para un perfil con contraseñas
-  reales en `settings.jsonc`. No se versionan: hay que guardarlos aparte.
+  `pixmatic_autoinstall/.gitignore`, p. ej. para un perfil con otro
+  `settings.jsonc`. No se versionan: hay que guardarlos aparte.
 - `-p` no se acepta en `build.sh` (lo fija él); el resto de opciones se
   reenvían a `buildiso.sh`.
 
@@ -120,7 +121,9 @@ Es un **envoltorio de `buildiso.sh`**:
    el `packages_desktop.x86_64` de upstream) con los `packages.remove` y
    `packages.add` de todas las capas. Lo copia también sobre
    `packages_desktop.x86_64`, porque el `prepare_profile()` de upstream copia
-   ese fichero sobre `packages.x86_64`.
+   ese fichero sobre `packages.x86_64`. Después compila los paquetes de los
+   `packages.local` con `makepkg`, como el dueño del repo (`makepkg` no admite
+   root) y en un directorio temporal. Hacen falta en el host sus dependencias.
 4. Añade los `profiledef.append.sh` de las capas al final de la copia de
    `profiledef.sh` (no cambiar `iso_name`: `run_build` espera
    `cachyos-<fecha>-x86_64.iso`).
@@ -213,8 +216,8 @@ con sus comentarios), restablecer el PIN del TPM
 ([decisiones.md §13](decisiones.md#13-restablecer-el-pin-del-tpm-desde-el-live-2026-12-22))
 o abrir una consola en un sistema ya instalado (`pixmatic-rescue`,
 [decisiones.md §11](decisiones.md#11-rescate-desde-el-live-2026-11-22)),
-modo consola o apagar. **No instala nada sin confirmación.** El menú ejecuta `pixmatic-install <disco>` (contraseñas tal
-cual de `user_pass`/`root_pass`; log en `/var/log/pixmatic-install.log`,
+modo consola o apagar. **No instala nada sin confirmación.** El menú ejecuta `pixmatic-install <disco>` (el sistema
+instalado no tiene contraseñas, decisiones §17; log en `/var/log/pixmatic-install.log`,
 copiado también al sistema instalado).
 
 Detalles: teclado español en la consola del live (`vconsole.conf` del

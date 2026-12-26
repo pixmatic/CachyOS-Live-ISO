@@ -1,5 +1,5 @@
 
-# Configuración del instalador (contendrá contraseñas)
+# Configuración del instalador (sin contraseñas, decisiones §17)
 file_permissions["/etc/pixmatic"]="0:0:700"
 file_permissions["/etc/pixmatic/settings.jsonc"]="0:0:600"
 

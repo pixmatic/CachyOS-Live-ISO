@@ -1,0 +1,35 @@
+# Autenticación sin contraseña con las credenciales del LUKS2: el PIN del TPM2
+# o una llave FIDO2 (docs/decisiones.md §17). Instalarlo no cambia el PAM del
+# sistema: eso lo hace el instalador.
+pkgname=pixmatic-auth
+pkgver=0.1.2
+pkgrel=1
+pkgdesc='PAM module and service to authenticate with the TPM2 PIN or FIDO2 keys of the LUKS2 header'
+arch=(x86_64)
+url='https://github.com/pixmatic/CachyOS-Live-ISO'
+license=(GPL-3.0-or-later)
+# Con versión de biblioteca (la añade makepkg): pacman no actualizará a una
+# incompatible, que dejaría sin autenticación. libfido2 y tpm2-tss las
+# cargan también los plugins de tokens de systemd con dlopen.
+depends=(glibc systemd tpm2-tss
+         libcryptsetup.so libfido2.so libjson-c.so libpam.so libpam_misc.so
+         libtss2-esys.so libtss2-tctildr.so)
+backup=(etc/pixmatic/auth.conf)
+source=(Makefile proto.h pixmatic-authd.c pam_pixmatic.c pixmatic-auth-check.c
+        auth.conf pixmatic-auth.pam pixmatic-auth.socket pixmatic-auth@.service)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)  # locales, versionados aquí
+
+build() {
+    # Sin -march=native (makepkg.conf de CachyOS): se instala en otro equipo
+    make -C "${srcdir}" CFLAGS="${CFLAGS/-march=native/-march=x86-64-v3}"
+}
+
+package() {
+    cd "${srcdir}"
+    install -Dm755 pixmatic-authd -t "${pkgdir}/usr/lib/pixmatic/"
+    install -Dm755 pam_pixmatic.so -t "${pkgdir}/usr/lib/security/"
+    install -Dm755 pixmatic-auth-check -t "${pkgdir}/usr/bin/"
+    install -Dm644 pixmatic-auth.pam "${pkgdir}/usr/lib/pam.d/pixmatic-auth"
+    install -Dm644 pixmatic-auth.socket pixmatic-auth@.service -t "${pkgdir}/usr/lib/systemd/system/"
+    install -Dm644 auth.conf -t "${pkgdir}/etc/pixmatic/"
+}
