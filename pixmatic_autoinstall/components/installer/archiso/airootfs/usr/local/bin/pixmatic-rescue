@@ -2,7 +2,7 @@
 #
 # pixmatic-rescue: rescate, desde el live, de un sistema instalado con
 # pixmatic-install (decisiones §11). Lo lanza pixmatic-menu ("Restablecer
-# PIN del TPM", "Regenerar y firmar la UKI" y "Consola en el sistema
+# PIN del TPM", "Regenerar y firmar la UKI" y "Consola en CachyOS
 # instalado").
 #
 # Uso:
@@ -170,7 +170,12 @@ sign_uki() {  # <disco>
 installed_shell() {  # <disco>
     mount_installed "$1"
     step "Shell in the installed system (exit to leave; ${mnt} is unmounted afterwards)"
+    # Con control de trabajos (set -m), este script recupera el terminal al
+    # salir. Sin él, el menú se quedaba colgado: arch-chroot usa otro espacio de
+    # PID, y desde ahí su bash no puede devolver el terminal a quien lo tenía.
+    set -m
     arch-chroot "${mnt}" /bin/bash || true
+    set +m
 }
 
 [[ ${EUID} -eq 0 ]] || die "Run as root"

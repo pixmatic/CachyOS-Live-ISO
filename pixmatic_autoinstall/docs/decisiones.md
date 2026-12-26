@@ -919,6 +919,11 @@ sistema instalado. En lugar de añadirlos, la ISO hace de medio de rescate.
   ejecutarlo a pantalla completa y volver al menú (con aviso si falla). Usa
   el mismo cerrojo que la instalación (las dos usan `/mnt`).
 - Textos de `pixmatic-rescue` en inglés, como el instalador.
+- **Cuelgue al salir de la consola, corregido** (2026-12-26, visto por el usuario):
+  `arch-chroot` usa otro espacio de PID, y su bash no puede devolver el terminal al
+  menú. `pixmatic-rescue` lo recupera con `set -m`. Las opciones se llaman ahora
+  *Consola en CachyOS instalado (chroot)* y *Consola del live (salir del menú)*
+  (antes, *Modo consola*), porque se confundían.
 - Sin probar en VM todavía (el usuario).
 
 ## 12. Disco preparado aparte (2026-12-22)

@@ -18,9 +18,10 @@
 #     o se cambia el TPM y el PIN deja de abrir el LUKS.
 #   - Regenerar y firmar la UKI: "pixmatic-rescue uki" (decisiones §18). Para
 #     cuando la firma falló en una actualización o la UKI no arranca.
-#   - Consola en el sistema instalado: "pixmatic-rescue shell", un shell en
+#   - Consola en CachyOS instalado: "pixmatic-rescue shell", un shell en
 #     el chroot del sistema instalado; al salir se vuelve al menú.
-#   - Modo consola: sale del menú y deja el prompt.
+#   - Consola del live: sale del menú y deja el prompt del live, no el del
+#     sistema instalado.
 #   - Reiniciar equipo.
 #   - Apagar equipo.
 
@@ -128,7 +129,7 @@ arranque. Después hay que rehacer la copia de la cabecera LUKS.
 
 ¿Continuar?" 0 0 || return
     else
-        title="Consola en el sistema instalado"
+        title="Consola en CachyOS instalado"
         [[ ${action} != uki ]] || title="Regenerar y firmar la UKI"
         checked_disk "${title}" || return
     fi
@@ -205,8 +206,8 @@ while true; do
                   edit     "Editar configuración" \
                   tpm      "Restablecer PIN del TPM" \
                   uki      "Regenerar y firmar la UKI" \
-                  shell    "Consola en el sistema instalado" \
-                  console  "Modo consola" \
+                  shell    "Consola en CachyOS instalado (chroot)" \
+                  console  "Consola del live (salir del menú)" \
                   reboot   "Reiniciar equipo" \
                   poweroff "Apagar equipo")" || continue   # Esc: se queda en el menú
     case "${choice}" in

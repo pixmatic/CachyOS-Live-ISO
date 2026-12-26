@@ -180,7 +180,7 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       (`xterm-noapp`), motivo visible cuando la lista de paquetes no se
       resuelve, y `geo-mirror` + `cdn-mirror` para `[chaotic-aur]` en el
       `pacstrap` (decisiones §9 y §10).
-- [ ] Red: el menú no configura wifi; hoy, *Modo consola* → `nmtui` →
+- [ ] Red: el menú no configura wifi; hoy, *Consola del live* → `nmtui` →
       `sudo pixmatic-menu`.
 - [x] Teclado de consola: español en el live (`vconsole.conf` del overlay);
       el del sistema instalado, configurable (`console_keymap`).
