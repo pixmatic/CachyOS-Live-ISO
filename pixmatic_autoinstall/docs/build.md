@@ -30,8 +30,7 @@ sudo ./pixmatic_autoinstall/write-partition.sh -c    # solo comprobar el destino
 
 Vuelca el instalador en su partición interna (PARTUUID fijo, en `write-partition.sh`) en lugar de en un
 USB ([decisiones.md §14](decisiones.md#14-instalador-en-una-partición-interna-2026-12-25)).
-Pide confirmación escribiendo `yes`; con `-y`, no (necesario sin terminal
-interactiva). El destino se comprueba antes de construir, y la ISO se
+Sin confirmación: borra lo que haya en esa partición. El destino se comprueba antes de construir, y la ISO se
 conserva en `out/pixmatic/`: si el volcado falla, basta con repetirlo.
 
 ## Perfiles y componentes

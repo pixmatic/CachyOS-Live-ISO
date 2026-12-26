@@ -1094,7 +1094,8 @@ cuando el PIN deja de abrir el LUKS2.
 - **Salvaguardas**: el destino solo se admite por PARTUUID
   (fijo en `write-partition.sh`, §16), comprobado contra la GPT; tiene que
   ser de tipo 8300, no estar en uso y estar vacío o contener ya un iso9660.
-  Después de `blkdiscard` y `dd`, se compara con la ISO.
+  Después de `blkdiscard` y `dd`, se compara con la ISO. Sin confirmación desde el
+  2026-12-26 (decisión del usuario): desaparece `-y`.
 - **Sin cifrar**: lo que lleve `settings.jsonc` (contraseñas) queda legible
   para cualquier sistema que arranque en el equipo. Resolverlo antes de
   usar contraseñas reales.

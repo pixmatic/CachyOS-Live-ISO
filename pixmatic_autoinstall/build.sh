@@ -31,7 +31,7 @@
 #
 # Formato de las capas: docs/build.md, sección «Perfiles y componentes».
 #
-# Uso: sudo ./pixmatic_autoinstall/build.sh -P <perfil> [-u] [-k <dir>] [-d [-y]] [opciones de buildiso.sh salvo -p]
+# Uso: sudo ./pixmatic_autoinstall/build.sh -P <perfil> [-u] [-k <dir>] [-d] [opciones de buildiso.sh salvo -p]
 
 set -e
 
@@ -42,12 +42,11 @@ source "${src_dir}/util-msg.sh"
 import "${src_dir}/util.sh"
 
 usage() {
-    echo "Usage: ${0##*/} -P <profile> [-u] [-k <dir>] [-d [-y]] [buildiso.sh options except -p]"
+    echo "Usage: ${0##*/} -P <profile> [-u] [-k <dir>] [-d] [buildiso.sh options except -p]"
     echo '    -P <profile>       profile from pixmatic_autoinstall/profiles/ (required)'
     echo '    -u                 do not sign the UKI of the ISO (signed by default with components/secureboot)'
     echo '    -k <dir>           Secure Boot keys (default: ~/refind_boot/secureboot of the repo owner)'
     echo '    -d                 also write the installer to its internal partition'
-    echo '    -y                 with -d, do not ask before erasing that partition'
     echo '    -c, -r, -w, -v     passed to buildiso.sh (see ./buildiso.sh -h)'
     echo '    -h                 This help'
     exit $1
@@ -55,7 +54,7 @@ usage() {
 
 check_root "$0" "$@"
 
-# -P, -u, -k, -d e -y son nuestros; el resto se reenvía a buildiso.sh (mismas letras que su
+# -P, -u, -k y -d son nuestros; el resto se reenvía a buildiso.sh (mismas letras que su
 # getopts, salvo -p, que lo fija este script).
 pix_profile=""
 keys_dir=""
@@ -63,13 +62,12 @@ pix_sign=1
 write_partition=""
 write_args=()
 buildiso_args=()
-while getopts 'P:p:k:udycvhrw' arg; do
+while getopts 'P:p:k:udcvhrw' arg; do
     case "${arg}" in
         P) pix_profile="${OPTARG}" ;;
         u) pix_sign=0 ;;
         k) keys_dir="${OPTARG}" ;;
         d) write_partition=1 ;;
-        y) write_args+=("-y") ;;
         p) die "-p is set by build.sh; use -P <profile> to choose a pixmatic profile" ;;
         h) usage 0 ;;
         \?) usage 1 ;;
@@ -80,7 +78,6 @@ shift $((OPTIND - 1))
 buildiso_args+=("$@")
 
 [[ -n "${pix_profile}" ]] || { error "A profile is required (-P <profile>)"; usage 1; }
-(( ${#write_args[@]} == 0 )) || [[ -n "${write_partition}" ]] || die "-y is only valid with -d"
 # El destino se comprueba antes de construir, para no fallar al final
 [[ -z "${write_partition}" ]] || "${pix_dir}/write-partition.sh" -c
 
@@ -431,7 +428,7 @@ mv "${tree_dir}/out/${buildiso_profile}"/* "${out_dir}/"
 [[ -n "${SUDO_USER}" ]] && chown -R "${SUDO_USER}:" "${out_dir}"
 msg "ISO in [${out_dir}]"
 
-# 8. Volcado en la partición interna. Si falla o no se confirma, la ISO ya
+# 8. Volcado en la partición interna. Si falla, la ISO ya
 # está en su sitio y se puede repetir solo este paso con write-partition.sh.
 if [[ -n "${write_partition}" ]]; then
     (( pix_sign )) || write_args+=("-u")

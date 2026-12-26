@@ -12,7 +12,7 @@
 #
 # Destino: la partición con PARTUUID ${partuuid}, que fija refind_boot.
 #
-# Uso: sudo ./pixmatic_autoinstall/write-partition.sh [-y] [-u] <iso>
+# Uso: sudo ./pixmatic_autoinstall/write-partition.sh [-u] <iso>
 #      sudo ./pixmatic_autoinstall/write-partition.sh -c
 
 set -e
@@ -24,9 +24,8 @@ source "${src_dir}/util-msg.sh"
 import "${src_dir}/util.sh"
 
 usage() {
-    echo "Usage: ${0##*/} [-y] [-u] <iso>"
+    echo "Usage: ${0##*/} [-u] <iso>"
     echo "       ${0##*/} -c"
-    echo '    -y                 Do not ask for confirmation'
     echo '    -u                 Accept an ISO not signed with our Secure Boot key'
     echo '    -c                 Only check the target partition; write nothing'
     echo '    -h                 This help'
@@ -36,12 +35,10 @@ usage() {
 # GUID de tipo "Linux filesystem" (8300 en sgdisk)
 linux_fs_type="0fc63daf-8483-4772-8e79-3d69d8477de4"
 
-assume_yes=""
 check_only=""
 allow_unsigned=""
-while getopts 'yuch' arg; do
+while getopts 'uch' arg; do
     case "${arg}" in
-        y) assume_yes=1 ;;
         u) allow_unsigned=1 ;;
         c) check_only=1 ;;
         h) usage 0 ;;
@@ -127,17 +124,13 @@ if [[ -z "${allow_unsigned}" ]]; then
 fi
 (( size <= dev_size )) || die "The installer (%s bytes) does not fit in %s (%s bytes)" "${size}" "${dev}" "${dev_size}"
 
-# 3. Confirmación
+# 3. Resumen. Sin confirmación: el destino ya está comprobado (PARTUUID, tipo,
+# sin usar, y vacío o con un instalador anterior), igual que la firma
 msg "Writing the installer to an internal partition"
 plain "Source: %s, partition 1 (%s MiB, %s)" "${iso}" "$(( size / 1048576 ))" "${iso_uuid}"
 plain "Target: %s, partition %s of %s (%s MiB)" "${dev}" "${partn}" \
     "$(lsblk -dno MODEL,SERIAL "${disk}")" "$(( dev_size / 1048576 ))"
 plain "PARTUUID: %s; current content: %s" "${partuuid}" "${content:-empty}"
-if [[ -z "${assume_yes}" ]]; then
-    answer=""
-    read -rp "The content of ${dev} will be erased. Type 'yes' to continue: " answer || true
-    [[ "${answer}" == "yes" ]] || die "Not confirmed: nothing has been written"
-fi
 
 # 4. Borrado, volcado y verificación. -f: sin él, blkdiscard se niega si hay
 # un sistema de ficheros (el instalador anterior, ya comprobado arriba).
