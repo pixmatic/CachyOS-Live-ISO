@@ -17,9 +17,9 @@
 # antes y una sola vez por un script externo (GPT con ESP y raíz LUKS2
 # desbloqueable con TPM2 + PIN o llaves FIDO2). El
 # instalador no particiona ni toca la cabecera LUKS: comprueba que el disco
-# está preparado, pide el PIN del TPM para abrir el LUKS (la única
-# intervención) y formatea la ESP y el contenido del LUKS, con discard antes
-# de cada formateo.
+# está preparado, pide el PIN del TPM para abrir el LUKS y una llave para la
+# clave de Secure Boot (las únicas intervenciones), y formatea la ESP y el
+# contenido del LUKS, con discard antes de cada formateo.
 #
 # Uso: pixmatic-install    ¡FORMATEA LA ESP Y EL LUKS DEL DISCO sin preguntar!
 #   Lo ejecuta pixmatic-menu (el menú del live) tras confirmar el
@@ -39,6 +39,8 @@ trap 'echo "ERROR: line ${LINENO}: ${BASH_COMMAND}" >&2' ERR
 
 # Disco preparado (compartido con pixmatic-rescue)
 . /usr/local/lib/pixmatic/disk.sh
+# Clave de Secure Boot (compartido con pixmatic-rescue)
+. /usr/local/lib/pixmatic/secureboot.sh
 
 # --- Configuración ----------------------------------------------------------
 
@@ -80,6 +82,8 @@ uki="EFI/BOOT/BOOTX64.EFI"            # relativa a la ESP; es la ruta que carga 
 # Paquete propio con la autenticación sin contraseña (decisiones §17); lo
 # compila build.sh
 auth_pkg="/usr/local/share/pixmatic/packages/pixmatic-auth.pkg.tar.zst"
+# Hook de mkinitcpio que firma la UKI con la db propia (decisiones §18)
+sign_hook="/usr/local/share/pixmatic/secureboot-sign"
 mapper="root"                         # nombre que usa gpt-auto para la raíz LUKS
 opts="noatime,compress=zstd:1"        # montaje de btrfs (Calamares en NVMe, NCI en SSD)
 
@@ -210,6 +214,9 @@ EOF
 [[ ${EUID} -eq 0 ]] || die "Run as root"
 [[ -d /sys/firmware/efi ]] || die "UEFI only"
 [[ -r ${auth_pkg} ]] || die "missing ${auth_pkg}"
+[[ -r ${sign_hook} ]] || die "missing ${sign_hook}"
+[[ -r ${pixmatic_sb_dir}/db.luks && -r ${pixmatic_sb_dir}/db.pem ]] \
+    || die "missing the Secure Boot keys in ${pixmatic_sb_dir}"
 # Disco: se busca por el GUID de su GPT (disk.sh). Tiene que estar
 # preparado (ESP + LUKS2 con TPM2 y allow-discards): fija ${pixmatic_esp} y ${pixmatic_luks}
 disk="$(pixmatic_find_disk)"
@@ -249,13 +256,20 @@ lsblk -lno NAME,TYPE "${disk}" | tac | awk '$2 == "crypt" || $2 == "lvm" { print
 # El mapper de la raíz, por si quedó abierto sin estar ya ligado al disco
 cryptsetup close "${mapper}" 2> /dev/null || true
 
-# Única intervención: TPM2 + PIN (si falla, llave FIDO2). Al principio, para que el resto vaya desatendido; abrir no
+# Intervención: TPM2 + PIN (si falla, llave FIDO2) y, después, la llave de la
+# clave de Secure Boot. Al principio, para que el resto vaya desatendido; abrir no
 # escribe nada en el disco. Las opciones persistentes de la cabecera
 # (allow-discards, sin workqueues) se aplican solas.
 pixmatic_luks_open "${luks}" "${mapper}"
 # Sin discard en el mapper no habría TRIM (ni el discard previo al formateo)
 [[ $(lsblk -dno DISC-MAX "/dev/mapper/${mapper}") != 0B ]] \
     || die "/dev/mapper/${mapper} does not support discard"
+
+# Clave db de Secure Boot (decisiones §18), antes de formatear: sin ella el
+# sistema no se puede firmar. Queda en /run hasta que esté montado el LUKS.
+step "Opening the Secure Boot signing key"
+trap 'pixmatic_sb_cleanup || true' EXIT
+pixmatic_sb_load || die "no Secure Boot signing key; nothing has been written to ${disk}"
 
 # --- 2. Live: hora, llaveros y mirrors (Cal §0 y §5, NCI §0) -----------------
 
@@ -399,16 +413,27 @@ echo "rw rootflags=${opts} zswap.enabled=0 nowatchdog quiet${splash}" > "${mnt}/
 # ${uki}): es la que carga rEFInd, y el firmware la encuentra sin entrada
 # UEFI, como el BOOTX64.EFI que deja bootctl install en los oficiales.
 mkdir -p "${mnt}"/{etc/mkinitcpio.d,boot/EFI/BOOT}
+# La UKI no la escribe mkinitcpio en la ESP, sino en /var/lib/secureboot: el
+# hook de firma la firma y la mueve a la ESP (decisiones §18).
 cat > "${mnt}/etc/mkinitcpio.d/linux-cachyos.preset" <<'EOF'
 # mkinitcpio preset file for the 'linux-cachyos' package
-# pixmatic-install: UKI en la ESP, sin gestor de arranque propio
+# pixmatic-install: UKI sin gestor de arranque propio. Se genera aquí y
+# /etc/initcpio/post/secureboot-sign la firma y la mueve a
+# /boot/EFI/BOOT/BOOTX64.EFI
 
 ALL_kver="/boot/vmlinuz-linux-cachyos"
 
 PRESETS=('default')
 
-default_uki="/boot/EFI/BOOT/BOOTX64.EFI"
+default_uki="/var/lib/secureboot/uki.efi"
 EOF
+
+# Clave db y hook de firma, también antes del pacstrap, que ya genera la UKI.
+# En /var/lib y no en /etc, que versiona etckeeper.
+install -d -m700 "${mnt}/var/lib/secureboot"
+install -m600 "${pixmatic_sb_run}/db.key" "${pixmatic_sb_run}/db.pem" "${mnt}/var/lib/secureboot/"
+install -Dm755 "${sign_hook}" "${mnt}/etc/initcpio/post/secureboot-sign"
+pixmatic_sb_cleanup
 
 # Sin /etc/crypttab propio (decisiones §12): gpt-auto desbloquea la raíz
 # (/dev/gpt-auto-root-luks -> mapper "root") con tpm2-device=auto, que pide
@@ -685,7 +710,9 @@ step "Checking the UKI"
 # generó mkinitcpio en el pacstrap (o chwd al regenerar). systemd-stub
 # exporta LoaderDevicePartUUID, así que gpt-auto sigue encontrando la ESP y
 # la raíz.
-[[ -s ${mnt}/boot/${uki} ]] || die "missing UKI in the ESP"
+[[ -s ${mnt}/boot/${uki} ]] || die "missing UKI in the ESP (did the signing hook fail? see the mkinitcpio output above)"
+# Firmada con la db propia (decisiones §18)
+pixmatic_sb_verify "${mnt}/boot/${uki}" || die "the UKI is not signed with our Secure Boot key"
 
 # --- 11. Limpieza (decisiones §3: target sin restos) --------------------------
 

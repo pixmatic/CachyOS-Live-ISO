@@ -2,17 +2,21 @@
 #
 # pixmatic-rescue: rescate, desde el live, de un sistema instalado con
 # pixmatic-install (decisiones §11). Lo lanza pixmatic-menu ("Restablecer
-# PIN del TPM" y "Consola en el sistema instalado").
+# PIN del TPM", "Regenerar y firmar la UKI" y "Consola en el sistema
+# instalado").
 #
 # Uso:
 #   pixmatic-rescue tpm     inscribe de nuevo el TPM2 (con un PIN nuevo) en
 #                           el LUKS2, desbloqueándolo con una llave FIDO2, y
 #                           borra el slot TPM2 anterior (decisiones §13)
+#   pixmatic-rescue uki     regenera la UKI del sistema instalado, firmada con
+#                           su clave de Secure Boot, y comprueba la firma
+#                           (decisiones §18)
 #   pixmatic-rescue shell   shell en el chroot del sistema instalado
 #
 # El disco se busca por el GUID de su GPT, como en pixmatic-install
 # (decisiones §12 y §16), y tiene que estar
-# preparado (ESP y raíz LUKS2). shell monta el sistema como arranca: la raíz
+# preparado (ESP y raíz LUKS2). uki y shell montan el sistema como arranca: la raíz
 # LUKS2 (TPM2 + PIN; si falla, llave FIDO2), su
 # subvolumen por defecto en /mnt, los subvolúmenes de sus unidades .mount y
 # la ESP en /mnt/boot. Al terminar, bien o mal, lo desmonta todo y cierra el
@@ -23,13 +27,14 @@ trap 'echo "ERROR: line ${LINENO}: ${BASH_COMMAND}" >&2' ERR
 
 # Disco preparado, compartido con pixmatic-install
 . /usr/local/lib/pixmatic/disk.sh
+. /usr/local/lib/pixmatic/secureboot.sh
 
 mnt="/mnt"
 mapper="pixmatic-rescue"   # distinto del "root" que usa pixmatic-install
 
 step() { printf '\n==> %s\n' "$*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
-usage() { echo "Usage: pixmatic-rescue tpm | shell" >&2; exit 1; }
+usage() { echo "Usage: pixmatic-rescue tpm | uki | shell" >&2; exit 1; }
 
 # Desmonta y cierra solo lo que haya abierto este script
 esp=""
@@ -120,6 +125,21 @@ reset_tpm() {  # <disco>
     step "TPM2 PIN reset"
 }
 
+# La clave es la del propio sistema (/var/lib/secureboot): no hace falta db.luks
+sign_uki() {  # <disco>
+    local uki="${mnt}/boot/EFI/BOOT/BOOTX64.EFI" f
+    mount_installed "$1"
+    for f in /var/lib/secureboot/db.key /var/lib/secureboot/db.pem /etc/initcpio/post/secureboot-sign; do
+        [[ -e ${mnt}${f} ]] || die "the installed system has no ${f}: installed without Secure Boot signing"
+    done
+    step "Rebuilding and signing the UKI"
+    arch-chroot "${mnt}" mkinitcpio -P
+    step "Checking the signature"
+    pixmatic_sb_verify "${uki}"
+    ls -l "${uki}"
+    step "Signed UKI installed"
+}
+
 installed_shell() {  # <disco>
     mount_installed "$1"
     step "Shell in the installed system (exit to leave; ${mnt} is unmounted afterwards)"
@@ -133,6 +153,7 @@ disk="$(pixmatic_find_disk)"
 # if: ahí bash desactiva errexit también dentro de la función
 case "$1" in
     tpm) reset_tpm "${disk}" ;;
+    uki) sign_uki "${disk}" ;;
     shell) installed_shell "${disk}" ;;
     *) usage ;;
 esac

@@ -16,6 +16,8 @@
 #     (inscribe de nuevo el TPM2 con un PIN nuevo, desbloqueando con una
 #     llave FIDO2, y borra el slot TPM2 anterior). Para cuando se restablece
 #     o se cambia el TPM y el PIN deja de abrir el LUKS.
+#   - Regenerar y firmar la UKI: "pixmatic-rescue uki" (decisiones §18). Para
+#     cuando la firma falló en una actualización o la UKI no arranca.
 #   - Consola en el sistema instalado: "pixmatic-rescue shell", un shell en
 #     el chroot del sistema instalado; al salir se vuelve al menú.
 #   - Modo consola: sale del menú y deja el prompt.
@@ -104,8 +106,8 @@ take_lock() {
 }
 
 # Rescate del sistema instalado en el disco preparado
-# (pixmatic-rescue tpm|shell). Al terminar (bien o mal) se vuelve al menú.
-rescue() {  # tpm | shell
+# (pixmatic-rescue tpm|uki|shell). Al terminar (bien o mal) se vuelve al menú.
+rescue() {  # tpm | uki | shell
     local action="$1" title rc disk
     if [[ ${action} == tpm ]]; then
         title="Restablecer PIN del TPM"
@@ -124,6 +126,7 @@ FIDO2 no cambian.
 ¿Continuar?" 0 0 || return
     else
         title="Consola en el sistema instalado"
+        [[ ${action} != uki ]] || title="Regenerar y firmar la UKI"
         checked_disk "${title}" || return
     fi
 
@@ -160,8 +163,9 @@ La tabla de particiones y la cabecera LUKS no se tocan.
 
 ${parts}
 
-Al empezar se pedirá el PIN del TPM (o una llave FIDO2) para abrir
-el LUKS; el resto es automático.
+Al empezar se pedirán el PIN del TPM (o una llave FIDO2) para abrir
+el LUKS y una llave FIDO2 para la clave de Secure Boot; el resto es
+automático.
 
 ¿Continuar con la instalación?" 0 0 || return
 
@@ -194,10 +198,11 @@ el LUKS; el resto es automático.
 
 while true; do
     choice="$(dlg --stdout --title "Instalador" --no-cancel \
-                  --menu "¿Qué quieres hacer?" 16 60 7 \
+                  --menu "¿Qué quieres hacer?" 17 60 8 \
                   install  "Iniciar instalación" \
                   edit     "Editar configuración" \
                   tpm      "Restablecer PIN del TPM" \
+                  uki      "Regenerar y firmar la UKI" \
                   shell    "Consola en el sistema instalado" \
                   console  "Modo consola" \
                   reboot   "Reiniciar equipo" \
@@ -205,7 +210,7 @@ while true; do
     case "${choice}" in
         install) start_install ;;
         edit) edit_config ;;
-        tpm|shell) rescue "${choice}" ;;
+        tpm|uki|shell) rescue "${choice}" ;;
         console) to_console ;;
         reboot) clear; systemctl reboot; exit 0 ;;
         poweroff) clear; systemctl poweroff; exit 0 ;;

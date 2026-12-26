@@ -86,24 +86,27 @@ pixmatic_disk_check() {  # <disco> [tpm2-optional]
 # cabecera (allow-discards, sin workqueues) se aplican solas. --token-only
 # con --token-type: cryptsetup pide el PIN de ese tipo de token y no pasa a
 # pedir la frase; cada tipo se prueba aparte para que el PIN del TPM no se
-# envíe a una llave FIDO2 (gastaría sus intentos).
-pixmatic_luks_open() {  # <partición> <nombre>
+# envíe a una llave FIDO2 (gastaría sus intentos). Vale también para un LUKS2
+# en un fichero (db.luks, secureboot.sh); si no tiene ningún token (claves de
+# prueba), pide la frase. Las opciones extra se pasan a "cryptsetup open".
+pixmatic_luks_open() {  # <partición o fichero> <nombre> [opciones de cryptsetup]
     local part="$1" name="$2" types
+    shift 2
     types=" $(cryptsetup luksDump --dump-json-metadata "${part}" \
         | jq -r '[.tokens[].type] | unique | join(" ")') "
     if [[ ${types} == *" systemd-tpm2 "* ]]; then
         echo "Unlocking ${part} with the TPM2: enter the PIN"
-        cryptsetup open --token-only --token-type systemd-tpm2 "${part}" "${name}" && return 0
+        cryptsetup open "$@" --token-only --token-type systemd-tpm2 "${part}" "${name}" && return 0
         echo "WARNING: TPM2 unlock failed"
     fi
     if [[ ${types} == *" systemd-fido2 "* ]]; then
         echo "Unlocking ${part} with a FIDO2 key: connect ONE key, enter its PIN and touch it"
-        cryptsetup open --token-only --token-type systemd-fido2 "${part}" "${name}" && return 0
+        cryptsetup open "$@" --token-only --token-type systemd-fido2 "${part}" "${name}" && return 0
         echo "WARNING: FIDO2 unlock failed"
     fi
-    [[ ${types} == *" systemd-recovery "* ]] || return 1
+    [[ ${types} == *" systemd-recovery "* || -z ${types// /} ]] || return 1
     # Sin preferencia de token, cryptsetup solo prueba los que no piden PIN
     # (ninguno) y después pide la frase: la clave de recuperación vale como tal
-    echo "Unlocking ${part} with the recovery key"
-    cryptsetup open "${part}" "${name}"
+    echo "Unlocking ${part} with the recovery key or passphrase"
+    cryptsetup open "$@" "${part}" "${name}"
 }

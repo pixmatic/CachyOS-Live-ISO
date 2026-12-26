@@ -1242,3 +1242,51 @@ del equipo: sin cabecera no sirve ninguna credencial. Hacerla solo cuando
 y renovarla al cambiar credenciales: la copia antigua conserva las revocadas.
 Tras rehacer el LUKS2, la copia anterior no vale aunque el UUID sea el mismo
 (la clave maestra es otra): restaurarla haría perder los datos.
+
+## 18. Secure Boot con claves propias (2026-12-26)
+
+Las claves las crea y las inscribe `refind_boot`; aquí se firman la UKI del
+sistema instalado y, más adelante, la ISO. Una misma firma vale con Secure Boot
+activado o desactivado. Tres entregas (Fase 5c); **implementada la primera**.
+Sustituye lo que digan §9 y §15 sobre que `mkinitcpio` escribe la UKI en la ESP.
+
+### Sistema instalado
+
+- **Solo la clave `db`**, nunca PK ni KEK. Viene en `db.luks` (LUKS2 en un
+  fichero, con las llaves FIDO2), que `build.sh` copia al live. Al instalar, tras
+  abrir el disco y **antes de formatear**, `pixmatic-install` lo abre, comprueba
+  que `db.key` corresponde a `db.pem` y deja la clave en `/run`; se borra al
+  copiarla al sistema o si algo falla.
+- **En el sistema, en `/var/lib/secureboot`** (700; ficheros 600): dentro del
+  LUKS2 y fuera de `/etc`, que versiona etckeeper. Root la puede leer: Secure
+  Boot no protege de un root ya dentro. Los snapshots de `@` también la llevan.
+- **Hook de mkinitcpio** `/etc/initcpio/post/secureboot-sign`, con
+  `systemd-sbsign` (paquete `systemd`). No `sbctl`: con solo la `db` falla
+  (probado en `refind_boot`). Se instala antes del `pacstrap`, que ya genera la
+  UKI.
+- **La UKI se genera en `/var/lib/secureboot/uki.efi`, no en la ESP**
+  (diferencia con las instrucciones de `refind_boot`): el hook la firma y
+  después sustituye a la de la ESP. Si la firma falla, la ESP conserva la
+  anterior, firmada, y `mkinitcpio` termina con error. Ojo: tras actualizar el
+  kernel, esa UKI anterior ya no tiene sus módulos en disco; hay que arreglarlo
+  y ejecutar `mkinitcpio -P` antes de reiniciar. No se usa `/var/tmp`: otro
+  usuario podría cambiar el fichero antes de la firma.
+- El hook solo firma la UKI del preset; otras imágenes se quedan sin firmar.
+- El instalador comprueba la firma con `sbverify` (`sbsigntools`, solo en el
+  live) y se detiene si no es válida.
+- **`pixmatic-rescue uki`** (menú: *Regenerar y firmar la UKI*): `mkinitcpio -P`
+  en el sistema instalado y comprobación de la firma.
+
+### Pendiente (entregas 2 y 3)
+
+- ISO: UKI firmada, squashfs verificado por el initramfs y ninguna consola si
+  falla.
+- Autenticación en el live antes del menú o de una consola, y PCR del TPM2.
+- **SSH del live**: solo clave pública, que se añadirá más adelante; hasta
+  entonces, desactivado (decisión del usuario).
+- **Un solo PIN** para el disco y `db.luks`, cuando este tenga TPM2 (decisión del
+  usuario): primero el disco; el PIN, en el llavero del kernel como mucho 10
+  minutos, nunca en un fichero. Hasta entonces, el PIN y una llave.
+- **Arrancar el sistema instalado con FIDO2**: se queda como está (§12), porque
+  el PIN del TPM podría llegar a una llave. Con el TPM ligado a los PCR, si estos
+  cambian hay que entrar por el live con una llave.

@@ -1,0 +1,31 @@
+#!/usr/bin/bash
+#
+# pixmatic-install: hook de mkinitcpio (/etc/initcpio/post/secureboot-sign)
+# que firma la UKI con la db propia y la pone en la ESP (decisiones §18).
+#
+# El preset genera la UKI en /var/lib/secureboot (cifrado, solo root), no en la
+# ESP: aquí se firma y solo entonces sustituye a la que arranca. Si algo falla,
+# la ESP conserva la UKI anterior, ya firmada.
+#
+# Argumentos: $1 kernel, $2 initramfs, $3 UKI (vacío si no se genera una)
+set -Eeuo pipefail
+
+keys="/var/lib/secureboot"
+staged="${keys}/uki.efi"                  # default_uki del preset
+target="/boot/EFI/BOOT/BOOTX64.EFI"       # la que carga rEFInd
+
+# Solo la UKI del preset; cualquier otra imagen se deja como está
+[[ ${3:-} == "${staged}" ]] || exit 0
+
+trap 'rm -f "${staged}" "${staged}.signed" "${target}.new"' EXIT
+trap 'echo "ERROR: Secure Boot: the new UKI was NOT signed or installed; ${target} is unchanged. Fix it and run mkinitcpio -P before rebooting" >&2' ERR
+
+# Sin la ESP montada no existe: no escribir en el directorio de debajo
+[[ -d ${target%/*} ]]
+/usr/lib/systemd/systemd-sbsign sign --private-key "${keys}/db.key" \
+    --certificate "${keys}/db.pem" --output "${staged}.signed" "${staged}"
+cp "${staged}.signed" "${target}.new"
+sync "${target}.new"
+mv -f "${target}.new" "${target}"
+sync -f "${target}"
+echo "Secure Boot: signed UKI installed in ${target}"

@@ -14,6 +14,8 @@
 #      packages.remove y packages.add de todas las capas
 #      y compila los paquetes propios (packages/<nombre>/) que listen los
 #      packages.local de las capas, en /usr/local/share/pixmatic/packages/
+#      y copia los ficheros de claves de Secure Boot de los secureboot.list,
+#      en /usr/local/share/pixmatic/secureboot/
 #   4. añade los profiledef.append.sh de las capas al final de profiledef.sh
 #   5. valida el settings.jsonc de la última capa que lo tenga y lo copia tal
 #      cual, con comentarios, a /etc/pixmatic/settings.jsonc
@@ -29,7 +31,7 @@
 #
 # Formato de las capas: docs/build.md, sección «Perfiles y componentes».
 #
-# Uso: sudo ./pixmatic_autoinstall/build.sh -P <perfil> [-d [-y]] [opciones de buildiso.sh salvo -p]
+# Uso: sudo ./pixmatic_autoinstall/build.sh -P <perfil> [-k <dir>] [-d [-y]] [opciones de buildiso.sh salvo -p]
 
 set -e
 
@@ -40,8 +42,9 @@ source "${src_dir}/util-msg.sh"
 import "${src_dir}/util.sh"
 
 usage() {
-    echo "Usage: ${0##*/} -P <profile> [-d [-y]] [buildiso.sh options except -p]"
+    echo "Usage: ${0##*/} -P <profile> [-k <dir>] [-d [-y]] [buildiso.sh options except -p]"
     echo '    -P <profile>       profile from pixmatic_autoinstall/profiles/ (required)'
+    echo '    -k <dir>           Secure Boot keys (default: ~/refind_boot/secureboot of the repo owner)'
     echo '    -d                 also write the installer to its internal partition'
     echo '    -y                 with -d, do not ask before erasing that partition'
     echo '    -c, -r, -w, -v     passed to buildiso.sh (see ./buildiso.sh -h)'
@@ -51,15 +54,17 @@ usage() {
 
 check_root "$0" "$@"
 
-# -P, -d e -y son nuestros; el resto se reenvía a buildiso.sh (mismas letras que su
+# -P, -k, -d e -y son nuestros; el resto se reenvía a buildiso.sh (mismas letras que su
 # getopts, salvo -p, que lo fija este script).
 pix_profile=""
+keys_dir=""
 write_partition=""
 write_args=()
 buildiso_args=()
-while getopts 'P:p:dycvhrw' arg; do
+while getopts 'P:p:k:dycvhrw' arg; do
     case "${arg}" in
         P) pix_profile="${OPTARG}" ;;
+        k) keys_dir="${OPTARG}" ;;
         d) write_partition=1 ;;
         y) write_args+=("-y") ;;
         p) die "-p is set by build.sh; use -P <profile> to choose a pixmatic profile" ;;
@@ -132,7 +137,7 @@ for layer in "${layers[@]}"; do
                 [[ "${layer}" == "${profile_dir}" ]] \
                     || die "components.list is only allowed in profiles: [%s]" "${entry}" ;;
             remove.list|archiso|packages.x86_64|packages.remove|packages.add|profiledef.append.sh|\
-            packages.local|settings.jsonc|prepare_profile.sh|prepare_profile.upstream|pacman.conf.upstream|*.md) ;;
+            packages.local|secureboot.list|settings.jsonc|prepare_profile.sh|prepare_profile.upstream|pacman.conf.upstream|*.md) ;;
             *) die "Unknown file in layer: [%s]" "${entry}" ;;
         esac
     done
@@ -159,6 +164,36 @@ for layer in "${layers[@]}"; do
     if [[ -f "${layer}/settings.jsonc" ]]; then
         settings_file="${layer}/settings.jsonc"
     fi
+done
+
+# Claves de Secure Boot (secureboot.list de las capas): se comprueban antes de
+# construir. SHA256SUMS lista también ficheros que aquí no se usan (kek.luks):
+# solo se comprueban los que se copian.
+secureboot_files=()
+for layer in "${layers[@]}"; do
+    [[ -f "${layer}/secureboot.list" ]] || continue
+    while read -r file; do
+        [[ "${file}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ && "${file}" != kek* && "${file}" != *.key ]] \
+            || die "%s/secureboot.list: [%s] is not allowed" "$(layer_name "${layer}")" "${file}"
+        secureboot_files+=("${file}")
+    done < <(list_entries "${layer}/secureboot.list")
+done
+if (( ${#secureboot_files[@]} )); then
+    # Como root, ~ no es el del usuario: el dueño del repo
+    [[ -n "${keys_dir}" ]] \
+        || keys_dir="$(getent passwd "$(stat -c %U "${pix_dir}")" | cut -d: -f6)/refind_boot/secureboot"
+    [[ -f "${keys_dir}/SHA256SUMS" ]] || die "Secure Boot keys not found in [%s] (see -k)" "${keys_dir}"
+    keys_dir="$(realpath "${keys_dir}")"
+fi
+# Suma de un fichero de claves según SHA256SUMS
+check_key_file() {  # <directorio> <fichero>
+    local sum
+    sum="$(awk -v f="$2" '$2 == f || $2 == "*" f { print $1 }' "${keys_dir}/SHA256SUMS")"
+    [[ "${sum}" =~ ^[0-9a-f]{64}$ ]] || die "%s/SHA256SUMS has no entry for %s" "${keys_dir}" "$2"
+    echo "${sum}  $1/$2" | sha256sum -c --quiet - || die "%s/%s does not match SHA256SUMS" "$1" "$2"
+}
+for file in "${secureboot_files[@]}"; do
+    check_key_file "${keys_dir}" "${file}"
 done
 
 # Con prepare_profile.sh propio, el nombre del perfil llega a /etc/edition-tag;
@@ -282,6 +317,13 @@ for layer in "${layers[@]}"; do
         valid_name "${pkg}" || die "Invalid local package name [%s]" "${pkg}"
         build_local_package "${pkg}"
     done < <(list_entries "${layer}/packages.local")
+done
+
+# 3c. Claves de Secure Boot, comprobadas ya copiadas
+for file in "${secureboot_files[@]}"; do
+    msg2 "Installing Secure Boot file [${file}] from [${keys_dir}]"
+    install -Dm600 "${keys_dir}/${file}" "${tree_dir}/archiso/airootfs/usr/local/share/pixmatic/secureboot/${file}"
+    check_key_file "${tree_dir}/archiso/airootfs/usr/local/share/pixmatic/secureboot" "${file}"
 done
 
 # 4. profiledef.sh

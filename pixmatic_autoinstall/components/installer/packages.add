@@ -25,3 +25,7 @@ nvme-cli
 # bibliotecas con dlopen, así que no llegan como dependencia de systemd
 tpm2-tss
 libfido2
+
+# Comprobar la firma de la UKI (sbverify, decisiones §18). Firmar lo hace
+# systemd-sbsign, del paquete systemd
+sbsigntools

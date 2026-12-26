@@ -253,6 +253,21 @@ En este orden, para no quedarse sin `sudo` por un fallo del módulo:
       directorio o usar `chattr +i`. Hay que ver el choque con chezmoi
       (Fase 6). Alternativa ya disponible: `methods=fido2` en `sudo` y polkit.
 
+## Fase 5c: Secure Boot con claves propias
+
+[decisiones.md §18](decisiones.md#18-secure-boot-con-claves-propias-2026-12-26).
+
+- [x] Entrega 1, sistema instalado (2026-12-26): `db.luks` en el live, hook de
+      firma, comprobación en el instalador y `pixmatic-rescue uki`. Probado el
+      hook con `mkinitcpio` real y claves de prueba: firma válida; sin clave o
+      sin ESP falla y conserva la UKI anterior.
+- [ ] Probarla (el usuario): build, abrir `db.luks` con una llave al instalar,
+      UKI firmada, arranque, `mkinitcpio -P` en el sistema instalado y
+      *Regenerar y firmar la UKI* desde el live.
+- [ ] Entrega 2: ISO firmada (UKI, squashfs verificado, fallo cerrado).
+- [ ] Entrega 3: autenticación en el live, SSH solo con clave pública y
+      desactivado, y PCR del TPM2.
+
 ## Fase 6: restauración de la configuración
 
 - [ ] `/etc` con **etckeeper** (repositorio git de `/etc`). No debe

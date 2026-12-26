@@ -70,6 +70,7 @@ para que una errata no se ignore en silencio:
 | `packages.remove` | paquetes que se quitan de la lista; falla si alguno no está (errata o cambio de la lista base no seguido) |
 | `packages.add` | paquetes que se añaden; los que ya estén no se repiten (dos capas pueden necesitar el mismo) |
 | `packages.local` | paquetes propios (`packages/<nombre>/`) que se compilan y se dejan en el live, en `/usr/local/share/pixmatic/packages/<nombre>.pkg.tar.zst`, sin instalarlos |
+| `secureboot.list` | ficheros del directorio de claves de Secure Boot (`-k`; por defecto, `~/refind_boot/secureboot` del dueño del repo) que se copian al live, en `/usr/local/share/pixmatic/secureboot/`, tras comprobarlos con su `SHA256SUMS`. No admite `kek*` ni `*.key` |
 | `profiledef.append.sh` | se añade al final de `profiledef.sh`, en el orden de las capas |
 | `settings.jsonc` | configuración de `pixmatic-install`: se usa el de la **última** capa que lo tenga, entero (no se mezclan: se perderían los comentarios) |
 | `prepare_profile.sh` | sustituye al `prepare_profile()` de upstream. Solo en una capa, y exige `prepare_profile.upstream` |
@@ -98,7 +99,10 @@ Notas:
   `/usr/local/lib/pixmatic/disk.sh`, el lanzador
   `/etc/profile.d/pixmatic-menu.sh`), `settings.jsonc`, sus permisos y los
   paquetes que necesita en el live (`packages.add`: `arch-install-scripts`,
-  `chwd`, `jq`, `dialog` y las herramientas de disco).
+  `chwd`, `jq`, `dialog`, `sbsigntools` y las herramientas de disco). Lleva
+  también `db.luks` y `db.pem` (`secureboot.list`) y el hook que firma la UKI
+  ([decisiones.md §18](decisiones.md#18-secure-boot-con-claves-propias-2026-12-26)):
+  **la ISO no se publica**.
 - **`profiles/cli`** (incluye `installer`): live de consola mínimo.
   `packages.x86_64` propio, `pacman.conf` con repos x86-64-v3, solo UEFI
   con systemd-boot (`remove.list` quita GRUB y syslinux; `efiboot/loader/`
@@ -124,6 +128,8 @@ Es un **envoltorio de `buildiso.sh`**:
    ese fichero sobre `packages.x86_64`. Después compila los paquetes de los
    `packages.local` con `makepkg`, como el dueño del repo (`makepkg` no admite
    root) y en un directorio temporal. Hacen falta en el host sus dependencias.
+   Copia los ficheros de los `secureboot.list`; se comprueban también antes de
+   empezar, para no fallar a mitad.
 4. Añade los `profiledef.append.sh` de las capas al final de la copia de
    `profiledef.sh` (no cambiar `iso_name`: `run_build` espera
    `cachyos-<fecha>-x86_64.iso`).
@@ -213,7 +219,8 @@ en tty1 y al entrar por SSH;
 (elegir disco de la lista y confirmar el borrado; al terminar, reiniciar,
 apagar o consola), editar `settings.jsonc` (`/etc/pixmatic/settings.jsonc`,
 con sus comentarios), restablecer el PIN del TPM
-([decisiones.md §13](decisiones.md#13-restablecer-el-pin-del-tpm-desde-el-live-2026-12-22))
+([decisiones.md §13](decisiones.md#13-restablecer-el-pin-del-tpm-desde-el-live-2026-12-22)),
+regenerar y firmar la UKI (§18)
 o abrir una consola en un sistema ya instalado (`pixmatic-rescue`,
 [decisiones.md §11](decisiones.md#11-rescate-desde-el-live-2026-11-22)),
 modo consola o apagar. **No instala nada sin confirmación.** El menú ejecuta `pixmatic-install <disco>` (el sistema
