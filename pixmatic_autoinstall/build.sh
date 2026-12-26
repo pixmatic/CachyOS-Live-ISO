@@ -45,7 +45,7 @@ usage() {
     echo "Usage: ${0##*/} -P <profile> [-u] [-k <dir>] [-d] [buildiso.sh options except -p]"
     echo '    -P <profile>       profile from pixmatic_autoinstall/profiles/ (required)'
     echo '    -u                 do not sign the UKI of the ISO (signed by default with components/secureboot)'
-    echo '    -k <dir>           Secure Boot keys (default: ~/refind_boot/secureboot of the repo owner)'
+    echo '    -k <dir>           Secure Boot keys (default: pixmatic_autoinstall/secureboot)'
     echo '    -d                 also write the installer to its internal partition'
     echo '    -c, -r, -w, -v     passed to buildiso.sh (see ./buildiso.sh -h)'
     echo '    -h                 This help'
@@ -167,8 +167,8 @@ for layer in "${layers[@]}"; do
 done
 
 # Claves de Secure Boot (secureboot.list de las capas): se comprueban antes de
-# construir. SHA256SUMS lista también ficheros que aquí no se usan (kek.luks):
-# solo se comprueban los que se copian.
+# construir. SHA256SUMS puede listar otros ficheros: solo se comprueban los que
+# se copian.
 secureboot_files=()
 for layer in "${layers[@]}"; do
     [[ -f "${layer}/secureboot.list" ]] || continue
@@ -184,8 +184,7 @@ use_uki=""
 [[ -n "${use_uki}" ]] || pix_sign=0
 (( ! pix_sign )) || secureboot_files+=(db.luks db.pem)
 if (( ${#secureboot_files[@]} )); then
-    # Como root, ~ no es el del usuario: el dueño del repo
-    real_keys_dir="$(getent passwd "$(stat -c %U "${pix_dir}")" | cut -d: -f6)/refind_boot/secureboot"
+    real_keys_dir="${pix_dir}/secureboot"   # ignorado por Git
     [[ -n "${keys_dir}" ]] || keys_dir="${real_keys_dir}"
     [[ -f "${keys_dir}/SHA256SUMS" ]] || die "Secure Boot keys not found in [%s] (see -k)" "${keys_dir}"
     keys_dir="$(realpath "${keys_dir}")"

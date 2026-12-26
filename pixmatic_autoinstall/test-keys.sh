@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Crea claves de Secure Boot DE PRUEBA para probar la ISO en una VM (build.sh
-# -k <dir>), con la misma forma que ~/refind_boot/secureboot: db.luks,
+# -k <dir>), con la misma forma que pixmatic_autoinstall/secureboot: db.luks,
 # db.pem y SHA256SUMS. db.luks se abre con una frase, sin llaves FIDO2. Nunca
 # inscribirlas en el equipo real.
 #

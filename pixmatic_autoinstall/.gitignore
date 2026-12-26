@@ -11,3 +11,6 @@
 /packages/pixmatic-auth/pixmatic-authd
 /packages/pixmatic-auth/pam_pixmatic.so
 /packages/pixmatic-auth/pixmatic-auth-check
+
+# Claves de Secure Boot de la ISO (db.luks, cifrado); nunca al repositorio
+/secureboot/

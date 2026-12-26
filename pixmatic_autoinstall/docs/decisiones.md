@@ -1267,7 +1267,11 @@ Sustituye lo que digan §9 y §15 sobre que `mkinitcpio` escribe la UKI en la ES
 ### Sistema instalado
 
 - **Solo la clave `db`**, nunca PK ni KEK. Viene en `db.luks` (LUKS2 en un
-  fichero, con las llaves FIDO2), que `build.sh` copia al live. Al instalar, tras
+  fichero, con las llaves FIDO2), que `build.sh` copia al live desde
+  `pixmatic_autoinstall/secureboot/` (con `db.pem` y su `SHA256SUMS`; ignorado por
+  Git). Es una copia de la de `refind_boot`, para no depender de ese proyecto en la
+  build (el usuario, 2026-12-27): si allí cambia `db.luks` (llaves nuevas o
+  revocadas, otra clave), hay que copiarla otra vez. Al instalar, tras
   abrir el disco y **antes de formatear**, `pixmatic-install` lo abre, comprueba
   que `db.key` corresponde a `db.pem` y deja la clave en `/run`; se borra al
   copiarla al sistema o si algo falla.

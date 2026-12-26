@@ -250,9 +250,11 @@ En este orden, para no quedarse sin `sudo` por un fallo del módulo:
       directorio o usar `chattr +i`. Hay que ver el choque con chezmoi
       (Fase 6). Alternativa ya disponible: `methods=fido2` en `sudo` y polkit.
 
-## Fase 5c: Secure Boot con claves propias
+## Fase 5c: Secure Boot con claves propias — terminada
 
-[decisiones.md §18](decisiones.md#18-secure-boot-con-claves-propias-2026-12-26).
+[decisiones.md §18](decisiones.md#18-secure-boot-con-claves-propias-2026-12-26), §19 y §20.
+Dada por terminada por el usuario (2026-12-27). Las pruebas sin marcar no constan aquí
+como hechas una a una.
 
 - [x] Entrega 1, sistema instalado (2026-12-26): `db.luks` en el live, hook de
       firma, comprobación en el instalador y `pixmatic-rescue uki`. Probado el
