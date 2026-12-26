@@ -193,10 +193,10 @@ if (( ${#secureboot_files[@]} )); then
     [[ -f "${keys_dir}/SHA256SUMS" ]] || die "Secure Boot keys not found in [%s] (see -k)" "${keys_dir}"
     keys_dir="$(realpath "${keys_dir}")"
     # Una ISO firmada con la db real vale para siempre en el equipo: no se firma
-    # mientras el live dé una consola de root sin autenticar (decisiones §18,
-    # entrega 3, que quitará esta comprobación)
+    # hasta haber probado la autenticación del live (decisiones §18; lo quitará
+    # la entrega 4)
     if (( pix_sign )) && cmp -s "${keys_dir}/db.pem" "${real_keys_dir}/db.pem"; then
-        die "Refusing to sign with the real keys: the live system does not ask for authentication yet. Use test keys (test-keys.sh and -k <dir>)"
+        die "Refusing to sign with the real keys: the authentication of the live system has not been tested yet. Use test keys (test-keys.sh and -k <dir>)"
     fi
 fi
 if [[ -n "${use_uki}" ]]; then
@@ -344,7 +344,27 @@ for file in $(printf '%s\n' "${secureboot_files[@]}" | sort -u); do
     check_key_file "${tree_dir}/archiso/airootfs/usr/local/share/pixmatic/secureboot" "${file}"
 done
 
-# 3d. Clave de un solo uso que firma el squashfs de esta build. Solo en /run
+# 3d. Huella del disco del sistema (pixmatic-gate): el PIN solo vale con él. Si
+# el directorio de claves trae disk.digest (p. ej. el del disco de una VM de
+# prueba), se usa ese. Sin huella, el live solo admite llaves.
+if [[ -n "${use_uki}" ]]; then
+    disk_digest="$(
+        if [[ -n "${keys_dir}" && -f "${keys_dir}/disk.digest" ]]; then
+            cat "${keys_dir}/disk.digest"
+        else
+            . "${pix_dir}/components/installer/archiso/airootfs/usr/local/lib/pixmatic/disk.sh"
+            disk="$(pixmatic_find_disk)" && pixmatic_disk_check "${disk}" tpm2-optional \
+                && pixmatic_luks_digest "${pixmatic_luks}"
+        fi)" || disk_digest=""
+    if [[ "${disk_digest}" =~ ^[0-9a-f]{64}$ ]]; then
+        msg2 "Fingerprint of the system disk: ${disk_digest}"
+        install -Dm600 /dev/stdin "${tree_dir}/archiso/airootfs/usr/local/share/pixmatic/secureboot/disk.digest" <<< "${disk_digest}"
+    else
+        warning "No fingerprint of the system disk: the live system will only accept FIDO2 keys, not the disk PIN"
+    fi
+fi
+
+# 3e. Clave de un solo uso que firma el squashfs de esta build. Solo en /run
 # (tmpfs), y se borra al salir: nadie puede firmar otro squashfs para esta UKI.
 # Sin caducidad: el initramfs la comprueba con el reloj del equipo, que puede
 # estar mal, y la ISO tiene que seguir arrancando.

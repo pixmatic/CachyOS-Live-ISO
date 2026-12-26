@@ -45,3 +45,8 @@ airootfs/etc/systemd/system/multi-user.target.wants/vmware-vmblock-fuse.service
 # GRUB y syslinux (BIOS).
 grub
 syslinux
+
+# SSH: desactivado hasta que haya una clave pública (decisiones §18). El
+# fichero de upstream permite contraseñas, y sshd se queda con el primer valor.
+airootfs/etc/systemd/system/multi-user.target.wants/sshd.service
+airootfs/etc/ssh/sshd_config.d/10-archiso.conf

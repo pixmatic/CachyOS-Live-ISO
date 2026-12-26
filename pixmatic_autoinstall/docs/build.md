@@ -94,13 +94,16 @@ Notas:
 
 ### Capas existentes
 
-- **`components/secureboot`**: arranque con una UKI y squashfs verificado
+- **`components/secureboot`**: arranque con una UKI, squashfs verificado y
+  autenticación en tty1 antes del menú (`pixmatic-gate`)
   ([decisiones.md §18](decisiones.md#18-secure-boot-con-claves-propias-2026-12-26)).
   Pone `bootmodes` y `cert_list` y quita `efiboot` de upstream. El perfil tiene que
   traer `archiso/efiboot/cmdline` (admite comentarios `#` y las variables
   `%INSTALL_DIR%`, `%ARCH%`, `%ARCHISO_UUID%` y `%ARCHISO_LABEL%`). Requiere
   `systemd-ukify` en el host y, para firmar (`-s`), `sbsigntools` y el componente
-  `installer`.
+  `installer`. `build.sh` guarda en la ISO la huella del disco del sistema, o el
+  `disk.digest` del directorio de claves si existe (para una VM); sin ella, el live
+  solo admite llaves.
 - **`components/installer`**: el instalador propio y su menú en el live
   (`pixmatic-install`, `pixmatic-menu`, `pixmatic-rescue`,
   `/usr/local/lib/pixmatic/disk.sh`, el lanzador
@@ -114,7 +117,7 @@ Notas:
   `packages.x86_64` propio, `pacman.conf` con repos x86-64-v3, solo UEFI
   con UKI (`remove.list` quita GRUB y syslinux; `efiboot/cmdline`; initramfs del live sin el
   hook `memdisk`, solo BIOS, con un drop-in de mkinitcpio), `multi-user.target`, motd,
-  `environment`, teclado español, SSH sin contraseña y su
+  `environment`, teclado español, SSH desactivado (solo clave pública) y su
   `prepare_profile.sh` (sin los pasos del escritorio ni
   `change_grub_version`).
 
@@ -221,7 +224,8 @@ Mantener esta lista al día (fichero — motivo):
 
 UKI (solo UEFI) → initramfs archiso (verifica el squashfs; `copytoram=auto`; si
 algo falla, se apaga) →
-`multi-user.target` → `pacman-init`, NetworkManager, resolved, sshd →
+`multi-user.target` → `pacman-init`, NetworkManager, resolved → **autenticación**
+en tty1 (`pixmatic-gate`: PIN del disco o llave FIDO2) →
 autologin de `liveuser` (sudo sin contraseña) en tty1 → motd → **menú del
 instalador** (`pixmatic-menu`, lanzado por `/etc/profile.d/pixmatic-menu.sh`
 en tty1 y al entrar por SSH;
@@ -238,8 +242,7 @@ instalado no tiene contraseñas, decisiones §17; log en `/var/log/pixmatic-inst
 copiado también al sistema instalado).
 
 Detalles: teclado español en la consola del live (`vconsole.conf` del
-overlay), wifi con `nmtui`, SSH como `root` o `liveuser` sin contraseña ni
-claves (`ssh/sshd_config.d/20-pixmatic.conf`), el mecanismo `script=` de upstream no aplica (solo root+zsh).
+overlay), wifi con `nmtui`, SSH desactivado (`ssh/sshd_config.d/20-pixmatic.conf`), el mecanismo `script=` de upstream no aplica (solo root+zsh).
 
 ## Estructura de upstream (referencia)
 

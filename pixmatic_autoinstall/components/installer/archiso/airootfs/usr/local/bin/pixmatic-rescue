@@ -30,7 +30,7 @@ trap 'echo "ERROR: line ${LINENO}: ${BASH_COMMAND}" >&2' ERR
 . /usr/local/lib/pixmatic/secureboot.sh
 
 mnt="/mnt"
-mapper="pixmatic-rescue"   # distinto del "root" que usa pixmatic-install
+mapper="pixmatic-rescue"   # si no está ya abierto (pixmatic-gate) como "root"
 
 step() { printf '\n==> %s\n' "$*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -58,9 +58,14 @@ mount_installed() {  # <disco>
     ! mountpoint -q "${mnt}" || die "${mnt} is in use (an installation in progress?)"
 
     step "Mounting the installed system from ${disk}"
-    [[ ! -e /dev/mapper/${mapper} ]] || die "/dev/mapper/${mapper} is already open"
-    pixmatic_luks_open "${pixmatic_luks}" "${mapper}"
-    opened=true
+    if pixmatic_luks_is_open "${pixmatic_luks}"; then
+        # Lo abrió pixmatic-gate al autenticarse: se usa y se deja abierto
+        mapper="${pixmatic_root_mapper}"
+    else
+        [[ ! -e /dev/mapper/${mapper} ]] || die "/dev/mapper/${mapper} is already open"
+        pixmatic_luks_open "${pixmatic_luks}" "${mapper}"
+        opened=true
+    fi
     dev="/dev/mapper/${mapper}"
 
     # Subvolumen por defecto: el que arranca (@, o el que haya dejado un

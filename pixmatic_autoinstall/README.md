@@ -41,7 +41,7 @@ perfil vacío produce la ISO oficial de escritorio. Detalle en
   `secureboot`).
 - `test-keys.sh` — claves de Secure Boot de prueba, para VM.
 - `components/secureboot/` — arranque con una UKI (firmada con `build.sh -s`) y
-  squashfs verificado; nunca da una consola en el initramfs.
+  squashfs verificado; nunca da una consola sin autenticarse (`pixmatic-gate`).
 - `components/installer/` — el instalador propio, reutilizable por cualquier
   perfil:
   - `archiso/airootfs/usr/local/bin/pixmatic-install` — el instalador (bash,

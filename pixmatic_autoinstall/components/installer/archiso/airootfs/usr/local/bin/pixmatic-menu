@@ -163,9 +163,8 @@ La tabla de particiones y la cabecera LUKS no se tocan.
 
 ${parts}
 
-Al empezar se pedirán el PIN del TPM (o una llave FIDO2) para abrir
-el LUKS y una llave FIDO2 para la clave de Secure Boot; el resto es
-automático.
+Al empezar se pedirá una llave FIDO2 para la clave de Secure Boot (y,
+si el disco ya no está abierto, su PIN); el resto es automático.
 
 ¿Continuar con la instalación?" 0 0 || return
 

@@ -1248,7 +1248,7 @@ Tras rehacer el LUKS2, la copia anterior no vale aunque el UUID sea el mismo
 
 Las claves las crea y las inscribe `refind_boot`; aquí se firman la UKI del
 sistema instalado y la ISO. Una misma firma vale con Secure Boot
-activado o desactivado. Tres entregas (Fase 5c); **implementadas la primera y la segunda**.
+activado o desactivado. Cuatro entregas (Fase 5c); **implementadas las tres primeras**.
 Sustituye lo que digan §9 y §15 sobre que `mkinitcpio` escribe la UKI en la ESP.
 
 ### Sistema instalado
@@ -1302,18 +1302,48 @@ Componente `components/secureboot`. Auditado `archiso` 92-1 y
   firma del squashfs o de la UKI no es válida, o si hay otros `.efi` o claves
   privadas en la imagen.
 - **Firmar es opcional** (`build.sh -s`). Sin `-s`, todo es igual menos la firma.
-- **`-s` rechaza las claves reales hasta la entrega 3**: el live aún da una consola
-  de root sin autenticar, y una ISO firmada con la `db` real vale hasta revocarla
+- **`-s` rechaza las claves reales hasta la entrega 4**, cuando la autenticación del
+  live esté probada: una ISO firmada con la `db` real vale hasta revocarla
   en `dbx`, aunque se borre. Para la VM, claves de `test-keys.sh`.
 - Límite aceptado: el squashfs se verifica y después se copia a RAM, leyéndolo
   otra vez. Un disco con el firmware manipulado podría devolver otros datos en la
   segunda lectura.
 
-### Pendiente (entrega 3)
+### Autenticación en el live
 
-- Autenticación en el live antes del menú o de una consola, y PCR del TPM2.
-- **SSH del live**: solo clave pública, que se añadirá más adelante; hasta
-  entonces, desactivado (decisión del usuario).
+`pixmatic-gate` (componente `secureboot`), en tty1, antes del menú y de cualquier
+consola. Requisito del usuario: con la ISO firmada, quien esté delante tendría
+root en un arranque dado por bueno.
+
+- **Credenciales**: el PIN del disco (TPM2) o, con Intro en blanco, una llave
+  FIDO2. Abren de verdad el LUKS2, que queda abierto como `/dev/mapper/root`;
+  `pixmatic-install` y `pixmatic-rescue` lo aprovechan. Si queda algo usándolo
+  (p. ej. otra consola dentro de `/mnt` tras un fallo), el instalador se detiene
+  antes de formatear: reiniciar el live.
+- **Solo el disco de siempre** (hueco en las instrucciones de `refind_boot`, que
+  validaban contra la cabecera del disco): cualquiera puede preparar otro con el
+  mismo GUID y su propio PIN o llave. `build.sh` guarda en la ISO la huella
+  (SHA-256) del *digest* LUKS2 de la clave maestra; copiar ese digest a otra
+  cabecera no sirve, porque cryptsetup comprueba la clave contra él. Se trabaja
+  sobre una copia de la cabecera en RAM. La huella no cambia al inscribir o borrar
+  credenciales; **al rehacer el LUKS2 hay que reconstruir la ISO**.
+- **Si el disco no vale** (no está, es otro, cabecera dañada), una llave contra el
+  `db.luks` de la ISO.
+- **Intentos**: uno por PIN escrito y, tras 3 fallos, solo llaves: deja intentos
+  del TPM para el arranque. No se usa una llave si hay varias conectadas.
+- **Fallo cerrado**: `getty@`, `serial-getty@`, `console-getty`, `container-getty@`
+  y `sshd` dependen de `pixmatic-gate.service`, que apaga el equipo si falla;
+  `emergency` y `rescue` avisan y apagan; `debug-shell`, enmascarado.
+- **Otras entradas**: enmascarados `systemd-ssh-generator` (sshd por AF_UNIX y
+  AF_VSOCK) y `systemd-imds-generator`, y `systemd.import_credentials=no` en la
+  cmdline (credenciales del firmware, que podrían cambiar contraseñas).
+- **SSH**: desactivado y solo con clave pública, que se añadirá más adelante
+  (decisión del usuario). Sustituye al acceso sin contraseña del live.
+
+### Pendiente
+
+- **Entrega 4** (reparto acordado con el usuario): firmar con las claves reales y
+  por defecto, `write-partition.sh` comprueba la firma, y PCR del TPM2.
 - **Un solo PIN** para el disco y `db.luks`, cuando este tenga TPM2 (decisión del
   usuario): primero el disco; el PIN, en el llavero del kernel como mucho 10
   minutos, nunca en un fichero. Hasta entonces, el PIN y una llave.

@@ -19,6 +19,11 @@ pixmatic_luks_label="cachyos-luks"
 # (DISK_GUID), así que no cambia al regenerar el disco (decisiones §16)
 pixmatic_disk_guid="470d4069-e7a4-4378-83f9-86418b5e8176"
 
+# Nombre del LUKS2 del sistema abierto en el live, el que usa gpt-auto. Lo deja
+# abierto pixmatic-gate al autenticarse; pixmatic-install y pixmatic-rescue lo
+# aprovechan
+pixmatic_root_mapper="root"
+
 # Las dos particiones del disco preparado (las rellena pixmatic_disk_check):
 # ESP = partición 1, LUKS2 = partición 2
 pixmatic_esp=""
@@ -77,6 +82,26 @@ pixmatic_disk_check() {  # <disco> [tpm2-optional]
         || { _pixmatic_bad "the LUKS2 header lacks the allow-discards flag"; return 1; }
     pixmatic_esp="${esp}"
     pixmatic_luks="${luks}"
+}
+
+# Huella de la clave maestra de un LUKS2 (partición o copia de su cabecera): el
+# "digest" con el que cryptsetup comprueba cualquier credencial. No es secreto,
+# y copiarlo a otra cabecera no sirve sin la clave maestra. No cambia al
+# inscribir o borrar credenciales, solo al rehacer el LUKS2. Se exige que haya
+# un solo digest y un solo segmento, para que no quede otro sin comprobar.
+pixmatic_luks_digest() {  # <partición o fichero>
+    local meta digest
+    meta="$(cryptsetup luksDump --dump-json-metadata "$1")" || return 1
+    digest="$(jq -ecS 'if (.digests | length) == 1 and (.segments | length) == 1
+                          and .digests["0"].segments == ["0"] and .segments["0"].type == "crypt"
+                       then .digests["0"] | {type, hash, iterations, salt, digest}
+                       else error("unexpected LUKS2 digests or segments") end' <<< "${meta}")" || return 1
+    sha256sum <<< "${digest}" | cut -d' ' -f1
+}
+
+# El LUKS2 <partición> está abierto como /dev/mapper/${pixmatic_root_mapper}
+pixmatic_luks_is_open() {  # <partición>
+    [[ $(lsblk -lnpo NAME,TYPE "$1" | awk '$2 == "crypt" { print $1 }') == "/dev/mapper/${pixmatic_root_mapper}" ]]
 }
 
 # Abre el LUKS2 <partición> como /dev/mapper/<nombre>, siempre con

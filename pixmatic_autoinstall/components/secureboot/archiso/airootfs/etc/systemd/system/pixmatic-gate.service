@@ -1,0 +1,21 @@
+# Autenticación del live (decisiones §18). La exigen los drop-ins
+# 10-pixmatic-gate.conf de getty, sshd, etc.
+[Unit]
+Description=pixmatic: authentication before any console
+After=basic.target systemd-vconsole-setup.service systemd-user-sessions.service
+Before=getty.target
+# Si falla o la matan, apagar: nunca seguir sin autenticar
+FailureAction=poweroff-force
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/pixmatic-gate
+TimeoutStartSec=infinity
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+Environment=TERM=linux

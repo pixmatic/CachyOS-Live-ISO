@@ -84,7 +84,7 @@ uki="EFI/BOOT/BOOTX64.EFI"            # relativa a la ESP; es la ruta que carga 
 auth_pkg="/usr/local/share/pixmatic/packages/pixmatic-auth.pkg.tar.zst"
 # Hook de mkinitcpio que firma la UKI con la db propia (decisiones §18)
 sign_hook="/usr/local/share/pixmatic/secureboot-sign"
-mapper="root"                         # nombre que usa gpt-auto para la raíz LUKS
+mapper="${pixmatic_root_mapper}"      # nombre que usa gpt-auto para la raíz LUKS
 opts="noatime,compress=zstd:1"        # montaje de btrfs (Calamares en NVMe, NCI en SSD)
 
 # Subvolúmenes (los de Calamares y NCI) y su punto de montaje. "@" es la raíz:
@@ -251,16 +251,27 @@ lsblk -lnpo MOUNTPOINTS "${disk}" | awk '$0 != "" && $0 != "[SWAP]"' | sort -ru 
     | while IFS= read -r m; do umount -f -l "${m}" || true; done
 lsblk -lnpo NAME,FSTYPE "${disk}" | awk '$2 == "swap" { print $1 }' \
     | while read -r dev; do swapoff "${dev}" 2> /dev/null || true; done
-lsblk -lno NAME,TYPE "${disk}" | tac | awk '$2 == "crypt" || $2 == "lvm" { print $1 }' \
+# El LUKS que dejó abierto pixmatic-gate se aprovecha, sin volver a pedir el
+# PIN, si es el del disco y no queda nada usándolo; si no, se cierra y se abre.
+reuse=false
+if pixmatic_luks_is_open "${luks}" \
+        && [[ $(dmsetup info -c --noheadings -o open "${mapper}") -eq 0 ]]; then
+    reuse=true
+fi
+[[ ${reuse} == true ]] || lsblk -lno NAME,TYPE "${disk}" | tac | awk '$2 == "crypt" || $2 == "lvm" { print $1 }' \
     | while read -r dm; do dmsetup remove --force "${dm}" || true; done
 # El mapper de la raíz, por si quedó abierto sin estar ya ligado al disco
-cryptsetup close "${mapper}" 2> /dev/null || true
+[[ ${reuse} == true ]] || cryptsetup close "${mapper}" 2> /dev/null || true
 
 # Intervención: TPM2 + PIN (si falla, llave FIDO2) y, después, la llave de la
 # clave de Secure Boot. Al principio, para que el resto vaya desatendido; abrir no
 # escribe nada en el disco. Las opciones persistentes de la cabecera
 # (allow-discards, sin workqueues) se aplican solas.
-pixmatic_luks_open "${luks}" "${mapper}"
+if [[ ${reuse} == true ]]; then
+    echo "${luks} is already unlocked"
+else
+    pixmatic_luks_open "${luks}" "${mapper}"
+fi
 # Sin discard en el mapper no habría TRIM (ni el discard previo al formateo)
 [[ $(lsblk -dno DISC-MAX "/dev/mapper/${mapper}") != 0B ]] \
     || die "/dev/mapper/${mapper} does not support discard"

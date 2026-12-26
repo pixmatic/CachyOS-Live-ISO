@@ -261,19 +261,26 @@ En este orden, para no quedarse sin `sudo` por un fallo del módulo:
       firma, comprobación en el instalador y `pixmatic-rescue uki`. Probado el
       hook con `mkinitcpio` real y claves de prueba: firma válida; sin clave o
       sin ESP falla y conserva la UKI anterior.
-- [ ] Probarla (el usuario): build, abrir `db.luks` con una llave al instalar,
-      UKI firmada, arranque, `mkinitcpio -P` en el sistema instalado y
-      *Regenerar y firmar la UKI* desde el live.
+- [x] Instalación y arranque en el equipo (el usuario, 2026-12-26), también con
+      Secure Boot activo.
+- [ ] Por probar: `mkinitcpio -P` en el sistema instalado y *Regenerar y firmar
+      la UKI* desde el live.
 - [x] Entrega 2, ISO (2026-12-26): componente `secureboot`, `build.sh -s` y
       `test-keys.sh`. Probado sin root con `mkarchiso` real y claves de prueba
       (algunos pasos, sustituidos): ISO con la UKI firmada; el código del
       initramfs acepta el squashfs bueno y se apaga si está modificado, sin
       firma, firmado con otra clave o ausente.
-- [ ] Probarla (el usuario): build sin `-s` y arranque en el equipo; build con
-      `-s` y claves de prueba en una VM con Secure Boot (arranca; se rechazan la
-      UKI sin firmar o modificada; squashfs modificado o sin firma: se apaga).
-- [ ] Entrega 3: autenticación en el live, SSH solo con clave pública y
-      desactivado, y PCR del TPM2.
+- [x] ISO sin firmar, arrancada en el equipo (el usuario, 2026-12-26).
+- [x] Entrega 3, autenticación en el live (2026-12-26): `pixmatic-gate`, demás
+      consolas cerradas y SSH desactivado. Probado con LUKS2 en ficheros y un TPM
+      emulado: PIN bueno y malo (un intento cada vez), disco ajeno con el mismo
+      GUID, digest copiado, sin disco y tres fallos. En un contenedor con el live,
+      las consolas y sshd esperan, y un fallo o el modo de emergencia apagan. Sin
+      probar: tty1 real y llaves FIDO2.
+- [ ] Probarla (el usuario): en una VM con `build.sh -s` y claves de prueba
+      (también se rechazan la UKI sin firmar o modificada y el squashfs
+      modificado) y en el equipo, sin firmar: PIN, llave, instalar y rescatar.
+- [ ] Entrega 4: ISO firmada con las claves reales, por defecto, y PCR del TPM2.
 
 ## Fase 6: restauración de la configuración
 

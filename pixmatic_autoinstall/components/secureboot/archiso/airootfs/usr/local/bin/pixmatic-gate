@@ -1,0 +1,134 @@
+#!/bin/bash
+#
+# pixmatic-gate: autenticación del live (decisiones §18). Lo ejecuta
+# pixmatic-gate.service en tty1, y hasta que termina bien no hay menú ni
+# consola: getty y sshd dependen de esa unidad. Si termina mal, la unidad apaga
+# el equipo; aquí nunca se abre una shell.
+#
+# Vale una de estas:
+#   - El PIN del disco (TPM2) o una llave FIDO2 que abran el LUKS2 del sistema,
+#     que se queda abierto para instalar o rescatar. Solo si es el disco de
+#     siempre: cualquiera puede preparar otro con el mismo GUID y su propio PIN
+#     o llave. Su clave maestra tiene que ser la de la huella que build.sh deja
+#     en la ISO (disk.digest).
+#   - Si ese disco no está, ha cambiado o tiene la cabecera dañada, una llave
+#     FIDO2 que abra el db.luks de la ISO.
+#
+# Un PIN erróneo gasta uno de los intentos del TPM, que comparte con el
+# arranque: nunca se reintenta solo y, tras ${max_pin_fails} fallos, solo llaves.
+
+set -uo pipefail
+# Ctrl+C corta la orden en curso (cuenta como fallo), no este script
+trap : INT
+trap '' QUIT TSTP HUP
+
+. /usr/local/lib/pixmatic/disk.sh || exit 1
+
+[[ ${EUID} -eq 0 ]] || { echo "ERROR: Run as root" >&2; exit 1; }
+
+keys="/usr/local/share/pixmatic/secureboot"
+work="$(mktemp -d /run/pixmatic-gate.XXXXXX)" || exit 1
+trap 'rm -rf "${work}"' EXIT
+header="${work}/header"
+max_pin_fails=3
+export TSS2_LOG="all+NONE"   # sin los errores internos de la biblioteca del TPM
+pin_fails=0
+luks=""
+
+# Disco del sistema: deja la partición en ${luks} y una copia de su cabecera en
+# RAM, la única que se usa: así no puede cambiar entre comprobarla y abrirla.
+find_disk() {
+    local disk expected
+    luks=""
+    disk="$(pixmatic_find_disk)" || return 1
+    pixmatic_disk_check "${disk}" tpm2-optional || return 1
+    rm -f "${header}"
+    cryptsetup luksHeaderBackup "${pixmatic_luks}" --header-backup-file "${header}" || return 1
+    expected="$(cat "${keys}/disk.digest" 2> /dev/null)"
+    [[ ${expected} =~ ^[0-9a-f]{64}$ ]] \
+        || { echo "ERROR: this ISO was built without the fingerprint of the disk" >&2; return 1; }
+    [[ $(pixmatic_luks_digest "${header}") == "${expected}" ]] \
+        || { echo "ERROR: ${pixmatic_luks} is not the disk this ISO was built for" >&2; return 1; }
+    luks="${pixmatic_luks}"
+}
+
+has_token() {  # <cabecera o fichero> [tipo]: tiene tokens (de ese tipo)
+    cryptsetup luksDump --dump-json-metadata "$1" \
+        | jq -e --arg t "${2:-}" 'any(.tokens[]; $t == "" or .type == $t)' > /dev/null
+}
+
+open_disk() {  # <tipo de token>
+    cryptsetup open --tries 1 --token-only --token-type "$1" \
+        --header "${header}" "${luks}" "${pixmatic_root_mapper}"
+}
+
+try_pin() {  # <PIN>
+    # cryptsetup lee el PIN de la entrada estándar si no es un terminal
+    printf '%s\n' "$1" | open_disk systemd-tpm2
+}
+
+# Una sola llave: con varias, el PIN iría a cualquiera y gastaría sus intentos
+try_key() {
+    local n
+    if [[ -z ${luks} ]] && ! has_token "${keys}/db.luks"; then
+        # Claves de prueba (test-keys.sh): db.luks se abre con una frase
+        cryptsetup open --test-passphrase --tries 1 "${keys}/db.luks"
+        return
+    fi
+    n="$(systemd-cryptenroll --fido2-device=list 2> /dev/null | grep -c '^/dev/')"
+    if (( n != 1 )); then
+        echo "Tiene que haber UNA llave FIDO2 conectada (hay ${n})."
+        return 1
+    fi
+    echo "Escribe el PIN de la llave y tócala cuando parpadee."
+    if [[ -n ${luks} ]]; then
+        open_disk systemd-fido2
+    else
+        cryptsetup open --test-passphrase --tries 1 --token-only \
+            --token-type systemd-fido2 "${keys}/db.luks"
+    fi
+}
+
+# Sin los mensajes de arranque de systemd encima de la pregunta
+kill -s SIGRTMIN+21 1 2> /dev/null
+udevadm settle --timeout=30
+[[ -t 1 ]] && clear
+echo "CachyOS pixmatic: identifícate para continuar"
+echo "(Ctrl+Alt+Supr reinicia el equipo)"
+echo
+if ! find_disk; then
+    echo
+    echo "No se puede comprobar el PIN con el disco del sistema (motivo arriba)."
+    echo "Usa una llave FIDO2."
+fi
+
+while true; do
+    echo
+    pin=""
+    if [[ -n ${luks} ]] && (( pin_fails < max_pin_fails )) && has_token "${header}" systemd-tpm2; then
+        read -rsp "PIN del disco (Intro en blanco: llave FIDO2): " pin
+        rc=$?
+        echo
+    else
+        read -rsp "Conecta una llave FIDO2 y pulsa Intro: " _
+        rc=$?
+        echo
+    fi
+    # Sin terminal no hay a quién preguntar: salir (apaga). >128: Ctrl+C
+    (( rc == 0 || rc > 128 )) || { echo "ERROR: no terminal" >&2; exit 1; }
+    (( rc == 0 )) || continue
+
+    if [[ -n ${pin} ]]; then
+        try_pin "${pin}" && break
+        pin=""
+        pin_fails=$(( pin_fails + 1 ))
+        echo "PIN no válido. Cada fallo gasta un intento del TPM ($(( max_pin_fails - pin_fails )) más aquí)."
+    else
+        try_key && break
+        echo "Llave no válida."
+    fi
+    sleep 2
+done
+unset pin
+echo "Correcto."
+exit 0

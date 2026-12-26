@@ -60,7 +60,9 @@ _make_bootmode_uefi.pixmatic-uki() {
                     s|%ARCHISO_UUID%|${iso_uuid}|g
                     s|%INSTALL_DIR%|${install_dir}|g
                     s|%ARCH%|${arch}|g" "${profile}/efiboot/cmdline" | tr -s '[:space:]' ' ')"
-    cmdline="${cmdline% } cms_verify=y"
+    # import_credentials=no: systemd no acepta credenciales del firmware (SMBIOS,
+    # fw_cfg), que pueden cambiar contraseñas o añadir unidades
+    cmdline="${cmdline% } cms_verify=y systemd.import_credentials=no"
     [[ "${cmdline}" != *%* ]] || _msg_error "Unknown variable in the cmdline: ${cmdline}" 1
     _msg_info "UKI cmdline: ${cmdline}"
 
@@ -129,3 +131,7 @@ _pixmatic_install_uki() {
     _make_efibootimg
     mcopy -s -i "${efibootimg}" "${isofs_dir}/EFI" '::/'
 }
+
+# Autenticación del live. La huella del disco la deja build.sh
+file_permissions["/usr/local/bin/pixmatic-gate"]="0:0:755"
+file_permissions["/usr/local/share/pixmatic/secureboot"]="0:0:700"

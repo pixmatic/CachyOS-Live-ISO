@@ -2,3 +2,9 @@
 # systemd: el stub de la UKI sale del paquete instalado en el live.
 openssl
 systemd
+
+# Autenticación (pixmatic-gate): PIN del TPM2 y llaves FIDO2
+cryptsetup
+jq
+libfido2
+tpm2-tss
