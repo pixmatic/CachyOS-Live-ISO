@@ -19,12 +19,23 @@ cryptsetup="/usr/lib/systemd/systemd-cryptsetup"
 measure="tpm2-measure-pcr=yes,tpm2-measure-keyslot-nvpcr=yes"
 max_fails=2
 export SYSTEMD_CRYPTSETUP_USE_TOKEN_MODULE=0
+# Solo en el primer arranque (decisiones §22): la clave del disco queda en el
+# llavero del kernel, solo para root, y setup-pin la usa y la borra. Si el
+# primer intento falla, se deja de pedir: nunca debe impedir abrir el disco.
+link=""
+[ ! -e /etc/pixmatic/firstboot-pending ] || link=",link-volume-key=@u::%user:pixmatic-firstboot"
 
 say() {
     echo "$*" > /dev/console
     if command -v plymouth > /dev/null && plymouth --ping; then
         plymouth display-message --text="$*"
     fi
+}
+
+# /run pasa al sistema: el primer arranque mira cómo se ha abierto el disco
+opened() {
+    echo "$1" > /run/pixmatic-unlock
+    exit 0
 }
 
 # Sin lo necesario, y antes de pedir nada: que siga la unidad, como sin este paso
@@ -46,7 +57,7 @@ while true; do
     if [ -n "${pin}" ]; then
         # headless: solo este PIN, sin volver a preguntar
         PIN="${pin}" "${cryptsetup}" attach root "${device}" - \
-            "tpm2-device=auto,headless=true,${measure}" && exit 0
+            "tpm2-device=auto,headless=true,${measure}" && opened pin
         fails=$((fails + 1))
         if [ "${fails}" -lt "${max_fails}" ]; then
             notice="PIN no válido (queda $((max_fails - fails))). "
@@ -58,7 +69,8 @@ while true; do
         # ninguna conectada, espera. Sin caché: reenviaría un PIN erróneo.
         say "Conecta una llave FIDO2, escribe su PIN y tócala cuando parpadee."
         "${cryptsetup}" attach root "${device}" - \
-            "fido2-device=auto,password-cache=no,${measure}" && exit 0
+            "fido2-device=auto,password-cache=no,${measure}${link}" && opened fido2
+        link=""
         say "La llave no ha abierto el disco. Si está bloqueada, desconéctala y vuelve a conectarla."
         notice=""
         sleep 3

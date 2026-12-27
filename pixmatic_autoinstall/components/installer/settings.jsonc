@@ -381,7 +381,7 @@
     // Paquetes del AUR (decisiones §21): al final de la instalación se baja la
     // receta, makepkg construye el paquete como el usuario y pacman lo instala.
     // Se ejecuta la receta que haya en ese momento, sin que nadie la revise:
-    // solo paquetes de confianza. Si uno falla, se avisa y se sigue sin él. Sus
+    // solo paquetes de confianza. Si uno falla tres veces, se detiene todo. Sus
     // dependencias tienen que estar en los repos. Después se actualizan con
     // "paru -Syu", no con pacman.
     // keyguard-bin: cliente de Bitwarden; lo mantiene el autor del programa.

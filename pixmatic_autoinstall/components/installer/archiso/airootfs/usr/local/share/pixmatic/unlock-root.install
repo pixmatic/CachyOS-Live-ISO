@@ -7,6 +7,10 @@
 build() {
     add_binary systemd-ask-password
     add_file /usr/local/lib/pixmatic/unlock-root /usr/lib/pixmatic/unlock-root 755
+    # Primer arranque (decisiones §22): la marca la borra pixmatic-firstboot
+    if [[ -e /etc/pixmatic/firstboot-pending ]]; then
+        add_file /etc/pixmatic/firstboot-pending
+    fi
     # "-": si falla, sigue el desbloqueo de gpt-auto (solo el PIN del TPM2)
     add_systemd_drop_in systemd-cryptsetup@root.service pixmatic <<'EOF'
 [Service]

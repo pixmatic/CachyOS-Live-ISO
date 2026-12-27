@@ -342,18 +342,25 @@ como hechas una a una.
 
 ## Fase 5d: script de primer arranque
 
-El instalador, lo mínimo; el resto, un script en el primer arranque que termina con un
-reinicio ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-12-27)).
+El instalador, lo mínimo; el resto, un script en el primer arranque que, si termina bien,
+reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-12-27)).
 
 - [x] Diseño y reparto (2026-12-27).
-- [ ] Reglas para configurar aplicaciones (decisiones §23): en curso.
-- [ ] Unidad de systemd y script: salida en tty1, log, espera si falla; al terminar,
-      se deshabilita y reinicia.
-- [ ] El instalador copia `settings.jsonc` al sistema y habilita la unidad.
-- [ ] Mover al script lo acordado, incluida la activación de Hyprland.
+- [x] Reglas para configurar aplicaciones (2026-12-27, decisiones §23).
+- [x] Unidad de systemd y script (2026-12-27): se deshabilita al empezar; salida en tty1 y log; si
+      falla, se detiene y deja la consola; si termina bien, reinicia.
+- [x] Instalador: un fallo del AUR detiene la instalación, tras tres intentos, y el log
+      queda en el disco también si falla (2026-12-27). Falta probarlo en una instalación.
+- [x] `setup-pin` al empezar, sin volver a pedir la llave (2026-12-27).
+- [x] El instalador copia `settings.jsonc` al sistema y habilita la unidad (2026-12-27).
+- [x] Movido al script lo acordado, incluida la activación de Hyprland (2026-12-27).
+- [x] Probado (2026-12-27): script completo en un contenedor con una copia del sistema
+      (hasta el reinicio, y un fallo real con su aviso), `setup-pin` con un LUKS2 de prueba
+      y el TPM real, y `unlock-root` simulado. Sin probar: llave FIDO2 real, tty1 y ufw,
+      sddm y CUPS, que no están instalados.
 - [ ] Configurar lo que hoy solo se instala (libvirt, Ollama, hyprpaper…).
 - [ ] Probar (el usuario): instalación completa, y un fallo provocado (no arranca
-      Hyprland, el error queda en tty1 y se puede entrar por tty2).
+      Hyprland, el error se ve en tty1 y se puede entrar por la consola).
 
 ## Fase 6: restauración de la configuración
 

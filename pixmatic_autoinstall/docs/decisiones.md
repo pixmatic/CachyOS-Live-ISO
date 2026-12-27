@@ -1500,7 +1500,8 @@ Cómo se hace:
 ## 20. `setup-pin`: poner o cambiar el PIN del disco (2026-12-26)
 
 Decisión del usuario; sustituye a *Restablecer PIN del TPM* del live (§13). El instalador
-lo deja en `/usr/local/bin/setup-pin` y se ejecuta a mano tras instalar.
+lo deja en `/usr/local/bin/setup-pin`. Lo ejecuta el primer arranque (§22) y después se usa a
+mano, para cambiar o restablecer el PIN.
 
 - Inscribe el TPM2 con un PIN en la cabecera LUKS2 de la raíz, desbloqueando con una
   llave FIDO2, y **solo entonces** borra la ranura TPM2 anterior, si hay:
@@ -1531,8 +1532,9 @@ Clave `aur_packages` de `settings.jsonc`: array de *pkgbase*, vacío por defecto
 - Tras `chwd`, el instalador baja la receta del AUR, la construye con `makepkg` como el
   usuario y la instala con `pacman -U`: otra excepción al `pacstrap` único (§5). No usa
   `paru`, que llamaría a `sudo`, y en el `chroot` nadie puede autenticarse (§17).
-- **No es imprescindible**: si falla, avisa (también al terminar) y sigue. `makepkg` tiene
-  un límite de 90 minutos, por si una descarga se queda parada.
+- **Si uno falla, la instalación no es válida** y se detiene (el usuario; antes solo
+  avisaba). Se intenta tres veces, cada una desde cero, por si falló la red o la descarga
+  está mal. `makepkg` tiene un límite de 90 minutos, por si una descarga se queda parada.
 - Las dependencias que falten se instalan de los repos (`--asdeps`; las de construcción no
   se quitan después). Si están en el AUR, ese paquete falla.
 - **Riesgo aceptado**: ejecuta la receta que haya en ese momento, sin revisarla, y la
@@ -1550,9 +1552,9 @@ Clave `aur_packages` de `settings.jsonc`: array de *pkgbase*, vacío por defecto
 
 ## 22. Script de primer arranque (2026-12-27)
 
-Decisión del usuario, **sin implementar**: el instalador configura lo mínimo
+Decisión del usuario, implementada; **falta probarla en una instalación**: el instalador configura lo mínimo
 imprescindible y el resto lo hace un script en el primer arranque, lanzado por systemd,
-visible en pantalla y antes del entorno gráfico. Si falla, se queda ahí: se arregla el
+visible en pantalla y antes del entorno gráfico. Si falla, se detiene: se arregla el
 instalador y se repite la instalación.
 
 ### Reparto
@@ -1591,8 +1593,10 @@ teclado, etc.
 - **Con las herramientas de systemd** (`hostnamectl`, `localectl`, `timedatectl`), en
   lugar de escribir los ficheros a mano (el usuario): necesitan el sistema arrancado, así
   que no valen en el `chroot`. `localectl set-keymap` pone a la vez el teclado de consola
-  y el de X11. `systemd-localed` trae soporte para `locale-gen`; por comprobar si basta
-  con `localectl set-locale`.
+  y el de X11, pero se ponen por separado con `--no-convert`: pueden ser distintos, y la
+  conversión añade una opción que Calamares no pone. `localectl set-locale` activa el
+  locale en `locale.gen` y lo genera (comprobado); solo se fija `LANG`, no las `LC_*`
+  iguales de Calamares. El reloj ya va en UTC por defecto, sin `/etc/adjtime`.
 - **`vconsole.conf` también en el script** (el usuario): los PIN no llevan caracteres
   especiales, así que no importa que el initramfs del primer arranque use el teclado
   `us` (el hook `sd-vconsole` solo avisa si falta el fichero). El script regenera la UKI
@@ -1602,22 +1606,47 @@ teclado, etc.
   `getty@tty1.service.d/autologin.conf` y `conf.d/pixmatic-hyprland.fish`; los crea el
   script al final. Descartado añadir `Requires=` a `getty@tty1`: no se tocan otras
   unidades por algo que se ejecuta una vez (el usuario).
-- **Siempre termina con un reinicio**, así que habilita servicios pero no los inicia. Si
+- **Si termina bien, siempre reinicia**, así que habilita servicios pero no los inicia. Si
   un paso necesita uno en marcha (p. ej. bajar modelos de Ollama), se inicia solo para
   ese paso o se hace por ficheros. El reinicio obliga a desbloquear el disco otra vez.
 - **Unidad propia** `oneshot`, en tty1, con `Before=getty@tty1.service` para que el
-  `login:` no se mezcle con la salida, y `Wants=`/`After=network-online.target`.
-- **Si falla, el script no sale**: muestra el error y espera; al salir entraría getty y
-  podría borrarlo. Se diagnostica entrando por tty2 con el PIN o una llave.
-- **Si termina bien**: activa Hyprland, se deshabilita y reinicia, en ese orden. Mientras
-  no se deshabilite, se repite en cada arranque.
-- Salida por `StandardOutput=tty` y log propio con `tee`, mejor que `journal+console`,
-  que escribe en `/dev/console` (por confirmar al implementarlo).
+  `login:` no se mezcle con la salida. No espera a la red: ningún módulo la usa todavía;
+  el que la necesite tendrá que esperarla.
+- **Primero, `setup-pin`** (el usuario), lo único interactivo. Si el disco se ha abierto
+  con el PIN, ya hay uno y funciona (la cabecera LUKS2 no cambia al reinstalar): se deja.
+- **La llave, una sola vez.** Solo en el primer arranque, `unlock-root` abre el disco con
+  `link-volume-key=`, que deja la clave del volumen en el llavero del kernel de root.
+  `setup-pin` crea con ella una ranura temporal aleatoria para `systemd-cryptenroll` (no
+  acepta la clave directamente), inscribe el PIN y borra ranura y clave: ni PIN de la
+  llave ni toque. No vale reenviar el PIN de la llave en la variable `PIN`: systemd 263
+  la gasta con la primera llave inscrita, sea o no la conectada. Si la clave no está, pide
+  la llave como siempre; así funciona también `setup-pin` a mano, más adelante.
+- La marca `/etc/pixmatic/firstboot-pending` mete eso en el initramfs del `pacstrap`; el
+  script la borra, y la UKI que regenera al final ya no lo lleva.
+- **Se deshabilita al empezar**: se ejecuta una sola vez, termine bien o mal.
+- **Si falla, se detiene sin más y deja el control de la consola** (el usuario): ni espera
+  ni reinicia. Al salir entra getty en tty1, con su `login:` y sin entorno gráfico. Como
+  getty limpia la pantalla, el script deja el error y la ruta del log en `/run/issue`,
+  que `agetty` muestra encima del `login:`. La instalación se da por fallida y hay que
+  repetirla.
+- **Si termina bien**: activa Hyprland como último paso y reinicia.
+- Salida por `StandardOutput=tty` y log propio con `tee`.
+- **Ficheros**: en el repo, en `components/installer/`,
+  `archiso/airootfs/usr/local/share/pixmatic/firstboot/` (unidad, script y
+  `modules/NN-nombre.sh`); en el sistema instalado, `/usr/local/lib/pixmatic/firstboot/`.
+  El instalador habilita la unidad al final: si falla antes, el disco arranca en la
+  consola, sin entorno gráfico.
+- **El log se conserva para analizarlo desde el rescate** (el usuario): en
+  `/var/log/pixmatic-firstboot.log`, en el disco (subvolumen `@log`, que monta la
+  *Consola en CachyOS instalado* del live). El instalador ya hace lo mismo: si falla con el
+  disco montado, copia el suyo a `/var/log/pixmatic-install.log` del sistema instalado.
+  Reinstalar formatea el disco y los borra: hay que leerlos antes.
 
 ### etckeeper no restaura nada
 
 Decisión del usuario; cambia el objetivo inicial de restaurar `/etc` con etckeeper. El
-script hace `etckeeper init` y va haciendo commits en las distintas fases: queda registrado
+script hace `etckeeper init` (con identidad de git propia del repo: sin ella no hay commits)
+y va haciendo commits en las distintas fases: queda registrado
 qué cambia cada paso, también lo que escriben los comandos. Restaurar el historial de otra
 instalación traería su `shadow`, `machine-id`, claves de host SSH o PAM.
 
@@ -1637,8 +1666,8 @@ aplicación.
       más remedio.
 2. **Configuración por ficheros.**
    1. Se crean ficheros nuevos; los que ya existen solo se tocan si no hay más remedio.
-      En ese caso, un cambio mínimo, que se pueda repetir sin duplicarse y con
-      comprobación posterior: si no queda como se esperaba, el script falla.
+      En ese caso, un cambio mínimo y con comprobación posterior: si no queda como se
+      esperaba, el script falla.
    2. Siempre bajo el paraguas de chezmoi y etckeeper:
 
       | Ámbito | De dónde sale | Quién lo aplica | Historial |
@@ -1658,3 +1687,20 @@ aplicación.
    5. **Ficheros que la propia aplicación reescribe**: no entran en chezmoi y, en
       principio, no se editan: normalmente no están pensados para modificarse. Se valora
       en cada caso cómo configurar esa aplicación.
+3. **Un módulo por aplicación**, en su propio fichero y en un orden fijo. Si el paquete no
+   está instalado, se salta. Al terminar cada uno, un commit de etckeeper con su nombre.
+4. **Todo se comprueba, y cualquier fallo es un error de instalación.** Cada módulo
+   verifica el resultado, no solo que el comando no haya dado error. No hay pasos
+   opcionales ni reintento del script tras un fallo: se arregla y se repite la
+   instalación (§22). Lo que use la red sí se reintenta dentro del propio paso, por si
+   hubo un corte o la descarga está mal; si sigue fallando, es un fallo más.
+5. **Lo interactivo, al principio y junto**; después, todo desatendido. Lo que quede para
+   hacer a mano (método 5 de la regla 1) se muestra al terminar y se guarda en una lista.
+6. **Solo lo que se aparta del valor por defecto**, con un comentario que diga el motivo.
+7. **`$HOME` o `/etc`, según a quién afecte.** Si la aplicación admite ambos, las
+   preferencias personales van en `$HOME` (chezmoi) y lo que afecta a servicios, seguridad
+   o hardware, en `/etc`. Los comandos del usuario se ejecutan como `pixmatic`, no como
+   root.
+8. **Primero se prueba en el sistema instalado y luego pasa al script**, consultando la
+   documentación de la versión instalada. Solo se da por bueno tras una instalación
+   limpia.

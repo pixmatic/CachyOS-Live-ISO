@@ -9,8 +9,9 @@
 # las referencias "Cal §N" / "NCI §N" son los pasos de las auditorías de
 # docs/auditoria-calamares-base.md y docs/auditoria-new-cli-installer-base.md.
 #
-# Alcance de esta versión: sin escritorio, con [chaotic-aur] y sin [omarchy],
-# ufw sin activar.
+# Configura solo lo imprescindible para arrancar, descifrar, tener red y poder
+# entrar; el resto lo hace pixmatic-firstboot en el primer arranque
+# (decisiones §22): idioma, teclado, hostname, servicios y Hyprland.
 #
 # Disco (decisiones §12 y §16): el que tiene el GUID de GPT fijado en
 # /usr/local/lib/pixmatic/disk.sh, preparado
@@ -31,8 +32,9 @@
 #   el live. Se quitan las líneas que empiezan por // y el resto tiene que
 #   ser JSON.
 #
-# Si falla, deja todo montado en /mnt (y el LUKS abierto) para depurar;
-# volver a ejecutarlo empieza de cero.
+# Si falla, deja todo montado en /mnt (y el LUKS abierto) para depurar, y el
+# log también en el disco, para leerlo desde el rescate; volver a ejecutarlo
+# empieza de cero.
 
 set -Eeuo pipefail
 trap 'echo "ERROR: line ${LINENO}: ${BASH_COMMAND}" >&2' ERR
@@ -47,26 +49,11 @@ trap 'echo "ERROR: line ${LINENO}: ${BASH_COMMAND}" >&2' ERR
 # Lo configurable sale de settings.jsonc; lo demás (formateo, kernel,
 # bootloader, grupos, shell fish...) es fijo, según docs/decisiones.md.
 (( $# == 0 )) || { echo "Usage: pixmatic-install  (normally run from pixmatic-menu; the disk is found by its GPT GUID)" >&2; exit 1; }
-config="/etc/pixmatic/settings.jsonc"
-[[ -r ${config} ]] || { echo "ERROR: cannot read ${config}" >&2; exit 1; }
-# Solo se quitan líneas de comentario completas, para no tocar valores que
-# contengan // (p. ej. URLs). "|| true": grep sale con 1 si no queda nada
-json="$(grep -Ev '^[[:space:]]*//' "${config}" || true)"
-jq -e 'type == "object"' <<< "${json}" > /dev/null 2>&1 \
-    || { echo "ERROR: ${config}: not a JSON object once // lines are removed" \
-              "(check: grep -Ev '^[[:space:]]*//' ${config} | jq .)" >&2; exit 1; }
-# cfg <clave> [defecto]: sin defecto, la clave es obligatoria
-cfg() {
-    jq -r --arg k "$1" --arg d "${2-}" --argjson req "$(( $# < 2 ))" \
-        'if has($k) then .[$k] elif $req == 1 then error("missing key: \($k)") else $d end' \
-        <<< "${json}"
-}
+. /usr/local/lib/pixmatic/settings.sh   # config, json y cfg()
 
-hostname="$(cfg hostname)"
-locale="$(cfg locale)"
-xkbmap="$(cfg xkbmap)"
-console_keymap="$(cfg console_keymap "${xkbmap}")"
-timezone="$(cfg timezone)"
+# Las usa el primer arranque (decisiones §22): se comprueban antes de formatear
+for key in hostname locale xkbmap timezone; do cfg "${key}" > /dev/null; done
+[[ -e /usr/share/zoneinfo/$(cfg timezone) ]] || { echo "ERROR: timezone: unknown time zone" >&2; exit 1; }
 mapfile -t extra_pkgs < <(jq -r '.extra_packages // [] | .[]' <<< "${json}")
 # Van a una URL y a una ruta: solo caracteres de nombre de paquete
 jq -e '.aur_packages // [] | type == "array" and all(.[]; type == "string" and test("^[a-z0-9@_+][a-z0-9@._+-]*$"))' \
@@ -93,6 +80,8 @@ sign_hook="/usr/local/share/pixmatic/secureboot-sign"
 unlock="/usr/local/share/pixmatic/unlock-root"
 # Para poner el PIN del disco, en el sistema ya instalado (decisiones §20)
 setup_pin="/usr/local/share/pixmatic/setup-pin"
+# Configuración del primer arranque (decisiones §22): unidad, script y módulos
+firstboot="/usr/local/share/pixmatic/firstboot"
 mapper="${pixmatic_root_mapper}"      # nombre que usa gpt-auto para la raíz LUKS
 opts="noatime,compress=zstd:1"        # montaje de btrfs (Calamares en NVMe, NCI en SSD)
 
@@ -119,8 +108,8 @@ pkgs=(
     # instaladas (no son dependencias de systemd ni de cryptsetup). tpm2-tss
     # para el TPM2; libfido2 para las llaves FIDO2 (también al arrancar, §19)
     tpm2-tss libfido2
-    # setup-pin (decisiones §20)
-    jq
+    # setup-pin y primer arranque (decisiones §20 y §22)
+    jq keyutils
     # NCI: snapper sin configurar; lo configura cachyos-snapper-support, si
     # está a true en additional_packages (grupo "Snapper", paso 11);
     # sin btrfs-assistant (GUI Qt6; snapper y btrfs-progs bastan, decisiones §3)
@@ -176,6 +165,20 @@ chaotic_servers=('https://geo-mirror.chaotic.cx/$repo/$arch'
 step() { printf '\n==> %s\n' "$*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
 in_target() { arch-chroot "${mnt}" "$@"; }
+
+# Al salir: borra la clave de Secure Boot de /run y, si la instalación ha
+# fallado con el disco ya montado, guarda el log en él (el del live está en
+# RAM). Si acaba bien, ya lo ha copiado el paso 11.
+on_exit() {
+    local rc=$?
+    pixmatic_sb_cleanup || true
+    if (( rc != 0 )) && mountpoint -q "${mnt}/var/log"; then
+        echo "Installation FAILED (exit code ${rc}). Log: ${log}, also in the installed system" \
+             "(readable from the rescue console until the next installation)"
+        sleep 1   # tee escribe el log en paralelo
+        cp "${log}" "${mnt}${log}" && sync -f "${mnt}${log}" || true
+    fi
+}
 
 # CPU Zen 4/5 con AVX-512: copia de is_zen45() de detect-architecture (Cal §6)
 is_zen45() {
@@ -256,6 +259,7 @@ aur_install() {  # <pkgbase>
 [[ -r ${sign_hook} ]] || die "missing ${sign_hook}"
 [[ -r ${unlock} && -r ${unlock}.install ]] || die "missing ${unlock} or its .install"
 [[ -r ${setup_pin} ]] || die "missing ${setup_pin}"
+[[ -r ${firstboot}/firstboot && -r ${firstboot}/pixmatic-firstboot.service ]] || die "missing ${firstboot}"
 [[ -r ${pixmatic_sb_dir}/db.luks && -r ${pixmatic_sb_dir}/db.pem ]] \
     || die "missing the Secure Boot keys in ${pixmatic_sb_dir}"
 # Disco: se busca por el GUID de su GPT (disk.sh). Tiene que estar
@@ -321,7 +325,7 @@ fi
 # sistema no se puede firmar. Si se entró en el live con una llave, db.luks ya
 # está abierto y no se pide nada. Queda en /run hasta que esté montado el LUKS.
 step "Opening the Secure Boot signing key"
-trap 'pixmatic_sb_cleanup || true' EXIT
+trap on_exit EXIT
 pixmatic_sb_load || die "no Secure Boot signing key; nothing has been written to ${disk}"
 
 # --- 2. Live: hora, llaveros y mirrors (Cal §0 y §5, NCI §0) -----------------
@@ -437,9 +441,8 @@ mount -o fmask=0077,dmask=0077 "${esp}" "${mnt}/boot"
 step "Writing configuration needed by the initramfs"
 mkdir -p "${mnt}"/etc/{mkinitcpio.conf.d,kernel}
 
-# Teclado de consola (Cal §11), lo usa sd-vconsole para la frase de LUKS
-printf 'KEYMAP=%s\nXKBLAYOUT=%s\nXKBMODEL=pc105\n' "${console_keymap}" "${xkbmap}" \
-    > "${mnt}/etc/vconsole.conf"
+# Sin vconsole.conf: lo pone el primer arranque (decisiones §22). Hasta entonces,
+# teclado us; sd-vconsole solo avisa.
 
 # HOOKS en un drop-in, sin editar mkinitcpio.conf (del paquete). keyboard
 # antes de autodetect (como NCI), sin kms y plymouth solo si se instala (como
@@ -451,6 +454,10 @@ echo "HOOKS=(base systemd keyboard autodetect microcode modconf block sd-vconsol
 install -Dm755 "${unlock}" "${mnt}/usr/local/lib/pixmatic/unlock-root"
 install -Dm644 "${unlock}.install" "${mnt}/etc/initcpio/install/pixmatic-unlock"
 install -Dm755 "${setup_pin}" "${mnt}/usr/local/bin/setup-pin"
+# Con esta marca, el initramfs del pacstrap sirve para el primer arranque: deja
+# la clave del disco en el llavero del kernel, para que setup-pin no vuelva a
+# pedir la llave (decisiones §22)
+install -Dm644 /dev/null "${mnt}/etc/pixmatic/firstboot-pending"
 
 # cmdline completa, sin root= (gpt-auto): mkinitcpio la mete en la UKI. Los
 # parámetros de Calamares (bootloader.conf: quiet nowatchdog; splash si hay
@@ -531,7 +538,7 @@ rm -f "${mnt}/etc/plymouth/plymouthd.conf.pacnew"
 cp "${target_conf}" "${mnt}/etc/pacman.conf"
 cp /etc/pacman.d/cachyos*-mirrorlist "${mnt}/etc/pacman.d/"
 
-# --- 7. Ajustes del sistema (Cal §8-12, §24, §28, §30) ------------------------
+# --- 7. Ajustes del sistema (Cal §8-9, §28) ------------------------------------
 
 step "Configuring the system"
 # machine-id nuevo y enlace de dbus (gucc::machine_id::reset)
@@ -540,89 +547,12 @@ systemd-machine-id-setup --root="${mnt}"
 mkdir -p "${mnt}/var/lib/dbus"
 ln -s /etc/machine-id "${mnt}/var/lib/dbus/machine-id"
 
-# Zona horaria y reloj en UTC (escribe /etc/adjtime). Un fallo solo avisa,
-# como gucc::hwclock::set_hwclock_utc (Cal §24)
-ln -sf "/usr/share/zoneinfo/${timezone}" "${mnt}/etc/localtime"
-in_target hwclock --systohc --utc || in_target hwclock --systohc --utc --directisa \
-    || echo "WARNING: hwclock failed"
-
-# Locales: bloque al final de locale.gen con en_US y el elegido (Cal §12)
-printf '\n###\n#\n# Locales enabled by pixmatic-install\nen_US.UTF-8 UTF-8\n%s UTF-8\n' \
-    "${locale}" >> "${mnt}/etc/locale.gen"
-in_target locale-gen
-{
-    echo "LANG=${locale}"
-    for v in ADDRESS IDENTIFICATION MEASUREMENT MONETARY NAME NUMERIC PAPER TELEPHONE TIME; do
-        echo "LC_${v}=${locale}"
-    done
-} > "${mnt}/etc/locale.conf"
-
-# Teclado de X11/Wayland, como lo escribe Calamares (Cal §11)
-mkdir -p "${mnt}/etc/X11/xorg.conf.d"
-cat > "${mnt}/etc/X11/xorg.conf.d/00-keyboard.conf" <<EOF
-# Read and parsed by systemd-localed. It's probably wise not to edit this file
-# manually too freely.
-Section "InputClass"
-        Identifier "system-keyboard"
-        MatchIsKeyboard "on"
-        Option "XkbLayout" "${xkbmap}"
-        Option "XkbVariant" ""
-EndSection
-EOF
-
-# Hostname y hosts (Cal §9)
-echo "${hostname}" > "${mnt}/etc/hostname"
-cat > "${mnt}/etc/hosts" <<EOF
-# Standard host addresses
-127.0.0.1  localhost
-::1        localhost ip6-localhost ip6-loopback
-ff02::1    ip6-allnodes
-ff02::2    ip6-allrouters
-# This host address
-127.0.1.1  ${hostname}
-EOF
-
 # sudo para el grupo wheel (Cal §9)
 install -m 0440 /dev/stdin "${mnt}/etc/sudoers.d/10-installer" <<< '%wheel ALL=(ALL) ALL'
 
-# Servicios que activa Calamares (Cal §28), sin ModemManager (decisiones §3).
-# Como Calamares, se saltan los que no estén instalados (dependen de los
-# grupos de additional_packages)
-for unit in NetworkManager.service avahi-daemon.service systemd-timesyncd.service \
-            fstrim.timer bluetooth.service cups.service; do
-    if [[ -e ${mnt}/usr/lib/systemd/system/${unit} ]]; then
-        systemctl --root="${mnt}" enable "${unit}"
-    fi
-done
-# Display manager (grupo "Hyprland"). En Calamares lo activa dmcheck al ver
-# sddm instalado: display-manager.service -> sddm.service, el mismo enlace
-# que crea "enable" (Alias= de sddm.service). Sin el /etc/sddm.conf de
-# Calamares, que no tiene efecto práctico (decisiones §7). default.target ya
-# es graphical.target (el de systemd por defecto).
-if [[ -e ${mnt}/usr/lib/systemd/system/sddm.service ]]; then
-    systemctl --root="${mnt}" enable sddm.service
-fi
-# ufw (Cal §30): como Calamares, se activa si está instalado (subgrupo
-# "firewall" de additional_packages). Las políticas por defecto del paquete
-# ya son deny incoming / allow outgoing; se marca ENABLED=yes en vez de
-# ejecutar "ufw enable", que dentro del chroot cargaría las reglas en el
-# kernel del live y cortaría el SSH (Cal, hallazgo 8). Mismo estado final.
-if installs ufw; then
-    systemctl --root="${mnt}" enable ufw
-    sed -i 's/^ENABLED=no$/ENABLED=yes/' "${mnt}/etc/ufw/ufw.conf"
-fi
-# sshd si openssh está instalado (subgrupo "Some applications selection").
-# Desviación deliberada (decisiones §8): Calamares lo instala pero no lo
-# activa. Solo con claves: no hay contraseñas (decisiones §17), y la
-# autenticación local no debe pedirse por la red. Con ufw activo, el puerto
-# 22 queda bloqueado.
-if installs openssh; then
-    install -Dm644 /dev/stdin "${mnt}/etc/ssh/sshd_config.d/10-pixmatic.conf" <<'EOF'
-# pixmatic-install: solo claves (decisiones §17)
-PasswordAuthentication no
-KbdInteractiveAuthentication no
-EOF
-    systemctl --root="${mnt}" enable sshd.service
+# Red. NetworkManager, si está instalado, como Calamares (Cal §28)
+if installs networkmanager; then
+    systemctl --root="${mnt}" enable NetworkManager.service
 fi
 # Red sin NetworkManager (desviación deliberada, decisiones §8): si no se
 # instala, systemd-networkd con DHCP en toda Ethernet física, mediante el
@@ -679,57 +609,6 @@ for user in root "${username}"; do
     grep -q "^${user}:!\*:" "${mnt}/etc/shadow" || die "could not lock the password of ${user}"
 done
 
-# Config de Hyprland sin dotfiles en /etc/skel (sin cachyos-hypr-noctalia,
-# decisiones §7): la de ejemplo del paquete, la misma que Hyprland generaría
-# en el primer arranque pero sin la línea "autogenerated" (aviso en
-# pantalla), y con alacritty como terminal si está instalado (la de ejemplo
-# usa kitty).
-hypr_conf="${mnt}/home/${username}/.config/hypr/hyprland.lua"
-if installs hyprland && [[ ! -e ${hypr_conf} ]]; then
-    in_target runuser -u "${username}" -- \
-        install -Dm644 /usr/share/hypr/hyprland.lua "${hypr_conf#"${mnt}"}"
-    if installs alacritty && ! installs kitty; then
-        sed -i 's/^local terminal\( *\)= "kitty"$/local terminal\1= "alacritty"/' "${hypr_conf}"
-        grep -q '^local terminal *= "alacritty"$' "${hypr_conf}" \
-            || echo "WARNING: terminal not set to alacritty in ${hypr_conf#"${mnt}"}" >&2
-    fi
-fi
-# Teclado de Hyprland (corrección a los oficiales, decisiones §7): ni la
-# config de cachyos-hypr-noctalia (copiada de /etc/skel por useradd -m) ni la
-# de ejemplo fijan kb_layout (queda "us"). Se añade al final del hyprland.lua
-# del usuario (el de /etc/skel es del paquete y no se toca): un hl.config
-# posterior solo cambia las claves que nombra, como los overrides de usuario
-# de Omarchy (omarchy:config/hypr/input.lua).
-if [[ -f ${hypr_conf} ]]; then
-    printf '\n-- pixmatic-install: distribución de teclado ("xkbmap" de settings.jsonc)\nhl.config({ input = { kb_layout = "%s" } })\n' \
-        "${xkbmap}" >> "${hypr_conf}"
-elif installs hyprland; then
-    echo "WARNING: no ${hypr_conf#"${mnt}"}; Hyprland keyboard layout left as us" >&2
-fi
-
-# Inicio de sesión directo, sin display manager ni greeter (desviación,
-# decisiones §7): getty@tty1 entra solo con el usuario (misma forma que el
-# autologin.conf de upstream para liveuser en el live) y, con Hyprland, el
-# login de fish en tty1 lanza start-hyprland (el Exec= de hyprland.desktop).
-# Sin "exec": al salir de Hyprland se queda la consola en tty1. La
-# autenticación es el desbloqueo del LUKS2 al arrancar (PIN del TPM2 o llave).
-install -Dm644 /dev/stdin "${mnt}/etc/systemd/system/getty@tty1.service.d/autologin.conf" <<EOF
-[Service]
-ExecStart=
-ExecStart=-/usr/bin/agetty --noreset --noclear --autologin ${username} - \${TERM}
-EOF
-if installs hyprland; then
-    fish_conf="/home/${username}/.config/fish/conf.d/pixmatic-hyprland.fish"
-    in_target runuser -u "${username}" -- mkdir -p "${fish_conf%/*}"
-    install -m644 /dev/stdin "${mnt}${fish_conf}" <<'EOF'
-# pixmatic-install: inicio de sesión directo en tty1 -> Hyprland
-if status is-login; and test (tty) = /dev/tty1; and not set -q WAYLAND_DISPLAY
-    start-hyprland
-end
-EOF
-    in_target chown "${username}:${username}" "${fish_conf}"
-fi
-
 # Conexiones de NetworkManager guardadas en el live (p. ej. una wifi
 # configurada con nmtui), sin pisar las que existan, y con los permisos del
 # usuario del live pasados al nuevo (Cal §22)
@@ -754,15 +633,18 @@ if [[ ${gaming_packages} == true ]] && ! in_target pacman -Dk; then
     echo "WARNING: chwd did not install a Vulkan driver for the gaming packages (see above)"
 fi
 
-# Paquetes del AUR (aur_packages, decisiones §21). No son imprescindibles: si
-# uno falla (AUR o web del autor caídos, receta rota), se avisa y se sigue.
-aur_failed=()
+# Paquetes del AUR (aur_packages, decisiones §21). Cada intento empieza de
+# cero, por si lo descargado está mal; si uno falla tres veces, la
+# instalación no es válida.
 for pkg in "${aur_pkgs[@]}"; do
     step "Installing ${pkg} from the AUR"
-    if ! aur_install "${pkg}"; then
-        aur_failed+=("${pkg}")
-        echo "WARNING: could not install ${pkg} from the AUR"
-    fi
+    for attempt in 1 2 3; do
+        rm -rf "${mnt}/var/tmp/pixmatic-aur"
+        aur_install "${pkg}" && break
+        (( attempt < 3 )) || die "could not install ${pkg} from the AUR"
+        echo "${pkg} failed, retrying (${attempt}/3)"
+        sleep 10
+    done
 done
 rm -rf "${mnt}/var/tmp/pixmatic-aur"
 
@@ -793,6 +675,15 @@ echo "cmdline: $(< "${mnt}/etc/kernel/cmdline")"
 if ! installs networkmanager; then
     ln -sf ../run/systemd/resolve/stub-resolv.conf "${mnt}/etc/resolv.conf"
 fi
+# Primer arranque (decisiones §22). Se habilita al final: si algo ha fallado
+# antes, el sistema arranca en la consola, sin configurar ni entorno gráfico
+step "Enabling the first boot configuration"
+install -Dm644 "${config}" "${mnt}/etc/pixmatic/settings.jsonc"
+install -Dm644 /usr/local/lib/pixmatic/settings.sh "${mnt}/usr/local/lib/pixmatic/settings.sh"
+install -Dm755 "${firstboot}/firstboot" "${mnt}/usr/local/lib/pixmatic/firstboot/firstboot"
+install -Dm644 -t "${mnt}/usr/local/lib/pixmatic/firstboot/modules" "${firstboot}"/modules/*.sh
+install -Dm644 -t "${mnt}/etc/systemd/system" "${firstboot}/pixmatic-firstboot.service"
+systemctl --root="${mnt}" enable pixmatic-firstboot.service
 # Instantánea de instalación (Cal §32, NCI): como
 # gucc::fs::create_btrfs_installation_snapshot (gucc/src/btrfs.cpp:123-142)
 # y el script btrfs-installation-snapshot de Calamares, si está
@@ -806,13 +697,10 @@ if installs cachyos-snapper-support; then
     mkdir -p "${mnt}/etc/cachyos"
     echo "${snap_id}" > "${mnt}/etc/cachyos/installation-snapshot"
 fi
-cp "${log}" "${mnt}/var/log/pixmatic-install.log"   # para depurar (versión de pruebas)
+cp "${log}" "${mnt}${log}"
 
 umount -R "${mnt}"
 cryptsetup close "${mapper}"
 rm -rf "${work}"
-
-(( ${#aur_failed[@]} == 0 )) \
-    || echo "WARNING: not installed: ${aur_failed[*]} (on the new system: paru -S ${aur_failed[*]})"
 
 step "Installation finished"

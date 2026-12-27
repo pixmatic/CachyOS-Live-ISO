@@ -1,0 +1,146 @@
+#!/bin/bash
+#
+# pixmatic-firstboot: configura el sistema en el primer arranque (decisiones §22
+# y §23). Lo lanza pixmatic-firstboot.service en tty1, una sola vez.
+#
+#   1. setup-pin: el PIN del disco, si se ha desbloqueado con una llave. Es lo
+#      único interactivo.
+#   2. modules/*.sh, por orden: un módulo por aplicación, y tras cada uno, un
+#      commit de etckeeper con su nombre.
+#   3. UKI nueva, inicio de sesión automático (que activa Hyprland), instantánea
+#      y reinicio.
+#
+# Habilita servicios, no los inicia: ya arrancarán tras el reinicio.
+#
+# Cualquier fallo invalida la instalación: se detiene, deja la consola y no hay
+# entorno gráfico. El log queda en el disco, para leerlo desde el rescate.
+#
+# Un módulo se carga con ".", así que puede usar las funciones y variables de
+# aquí. Si su paquete no está: installed <paquete> || return 0.
+
+set -Eeuo pipefail
+
+dir="/usr/local/lib/pixmatic/firstboot"
+log="/var/log/pixmatic-firstboot.log"
+flag="/etc/pixmatic/firstboot-pending"   # la mete en el initramfs pixmatic-unlock
+autologin="/etc/systemd/system/getty@tty1.service.d/autologin.conf"
+uki="/boot/EFI/BOOT/BOOTX64.EFI"
+
+[[ ${EUID} -eq 0 ]] || { echo "ERROR: Run as root" >&2; exit 1; }
+[[ -e ${flag} ]] || { echo "ERROR: the first boot configuration has already run" >&2; exit 1; }
+
+# Sin los mensajes de arranque de systemd encima
+kill -s SIGRTMIN+21 1 2> /dev/null || true
+
+failed_at=""
+on_error() { failed_at="${BASH_SOURCE[1]##*/}:$1: $2"; }
+trap 'on_error "${LINENO}" "${BASH_COMMAND}"' ERR
+on_exit() {
+    local rc=$?
+    (( rc != 0 )) || return 0
+    keyctl purge user pixmatic-firstboot &> /dev/null || true
+    rm -f "${autologin}"   # sin él no hay entorno gráfico
+    echo "ERROR: first boot configuration FAILED (${current}): ${failed_at:-exit code ${rc}}"
+    # getty limpia la pantalla: agetty lo muestra encima del "login:"
+    {
+        echo "*** La configuración del primer arranque ha FALLADO: la instalación no es válida ***"
+        echo "Paso: ${current}"
+        echo "Error: ${failed_at:-código ${rc}}" | tr '\\' '/'   # agetty interpreta las "\"
+        echo "Log: ${log} (también desde el rescate del live, antes de reinstalar)"
+        echo
+    } > /run/issue
+    sleep 1   # tee escribe el log en paralelo
+    sync -f "${log}"
+}
+current="start"
+trap on_exit EXIT
+
+exec > >(tee -a "${log}") 2>&1
+echo "pixmatic first boot configuration: $(date)"
+
+step() { current="$*"; printf '\n==> %s\n' "$*"; }
+die() { failed_at="$*"; echo "ERROR: $*" >&2; exit 1; }
+installed() { pacman -Qq "$1" &> /dev/null; }
+# is <esperado> <obtenido> <qué>: comprobación de un resultado
+is() { [[ $2 == "$1" ]] || die "$3: expected [$1], got [$2]"; }
+enable_unit() {
+    systemctl enable "$1"
+    is enabled "$(systemctl is-enabled "$1")" "$1"
+}
+as_user() { runuser -u "${username}" -- env HOME="${home}" "$@"; }
+# Registra en etckeeper lo que haya cambiado en /etc
+record() {  # <mensaje>
+    installed etckeeper || return 0
+    if etckeeper unclean; then etckeeper commit "$1" > /dev/null; fi
+    ! etckeeper unclean || die "etckeeper has not recorded: $1"
+}
+
+systemctl disable pixmatic-firstboot.service
+. /usr/local/lib/pixmatic/settings.sh
+username="$(cfg user_name)"
+home="$(getent passwd "${username}" | cut -d: -f6)"
+[[ -d ${home} ]] || die "no home directory for ${username}"
+
+# --- 1. PIN del disco ---------------------------------------------------------
+
+step "Disk PIN"
+# unlock-root anota en /run cómo ha abierto el disco. Con el PIN, ya hay uno y
+# funciona (la cabecera LUKS2 no cambia al reinstalar): no se toca.
+method="$(cat /run/pixmatic-unlock 2> /dev/null || true)"
+if [[ ${method} == pin ]]; then
+    echo "The disk was unlocked with its PIN: keeping it"
+else
+    setup-pin
+fi
+# El próximo initramfs ya no deja la clave del disco en el llavero
+rm "${flag}"
+
+# --- 2. Módulos ---------------------------------------------------------------
+
+if installed etckeeper; then
+    step "etckeeper"
+    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=init.defaultBranch GIT_CONFIG_VALUE_0=main etckeeper init
+    # Sin identidad git no deja hacer commits, tampoco desde los hooks de pacman
+    git -C /etc config user.name etckeeper
+    git -C /etc config user.email root@localhost
+    record "pixmatic: installed system"
+fi
+
+for module in "${dir}"/modules/*.sh; do
+    name="$(basename "${module}" .sh)"
+    step "${name#*-}"
+    . "${module}"
+    record "pixmatic: ${name#*-}"
+done
+
+# --- 3. Final -----------------------------------------------------------------
+
+step "Rebuilding the UKI"
+# Con el teclado de vconsole.conf y sin lo del primer arranque. El hook
+# secureboot-sign la firma y la pone en la ESP: tiene que ser otro fichero.
+before="$(sha256sum "${uki}")"
+mkinitcpio -P
+[[ -s ${uki} && $(sha256sum "${uki}") != "${before}" ]] || die "${uki} has not been replaced"
+
+step "Automatic login"
+# Inicio de sesión directo, sin display manager ni greeter (desviación,
+# decisiones §7): getty@tty1 entra solo con el usuario y, con Hyprland, el login
+# de fish lo lanza (módulo hyprland). La autenticación es el desbloqueo del
+# LUKS2 al arrancar. Va lo último: sin esto no hay entorno gráfico.
+install -Dm644 /dev/stdin "${autologin}" <<EOF
+[Service]
+ExecStart=
+ExecStart=-/usr/bin/agetty --noreset --noclear --autologin ${username} - \${TERM}
+EOF
+systemd-analyze verify getty@tty1.service
+record "pixmatic: automatic login"
+
+if installed cachyos-snapper-support; then
+    step "Snapshot"
+    snapper -c root create --description 'First boot configuration' --userdata 'important=yes'
+fi
+
+step "Finished: rebooting"
+sleep 3
+sync
+systemctl reboot

@@ -1,0 +1,21 @@
+# Configuración del primer arranque (decisiones §22). Se ejecuta una sola vez:
+# el script se deshabilita al empezar. Before=: el "login:" de tty1 espera.
+[Unit]
+Description=pixmatic first boot configuration
+After=systemd-user-sessions.service pixmatic-auth.socket
+Before=getty@tty1.service
+
+[Service]
+Type=oneshot
+# HOME y USER, que no existen sin User=: los usan git y etckeeper
+User=root
+ExecStart=/usr/local/lib/pixmatic/firstboot/firstboot
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+Environment=TERM=linux
+
+[Install]
+WantedBy=multi-user.target

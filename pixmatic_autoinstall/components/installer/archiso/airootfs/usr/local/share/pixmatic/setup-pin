@@ -1,8 +1,9 @@
 #!/bin/bash
 #
 # setup-pin: pone el PIN del disco (TPM2) en la cabecera LUKS2 de la raíz, o
-# sustituye el que haya (decisiones §20). Lo instala pixmatic-install; se
-# ejecuta a mano, en CachyOS ya arrancado: "setup-pin".
+# sustituye el que haya (decisiones §20). Lo instala pixmatic-install; lo
+# ejecuta el primer arranque (decisiones §22) y, después, se usa a mano, en
+# CachyOS ya arrancado: "setup-pin".
 #
 # El PIN queda ligado a los PCR de este arranque, así que Secure Boot tiene que
 # estar activo y verificando (Maximum Security), y el arranque ser el normal,
@@ -69,9 +70,39 @@ if [[ $(sb_state) != enforced ]]; then
     pcrs=""
 fi
 
-# Una sola llave: con varias, el PIN podría ir a otra y gastar sus intentos
-n="$(systemd-cryptenroll --fido2-device=list 2> /dev/null | grep -c '^/dev/' || true)"
-(( n == 1 )) || die "tiene que haber UNA llave FIDO2 conectada (hay ${n})"
+# En el primer arranque, si el disco se abrió con una llave, unlock-root dejó la
+# clave del disco en el llavero del kernel: con ella se crea una ranura temporal
+# (512 bits aleatorios, en /run) para systemd-cryptenroll, que no acepta la clave
+# directamente. Así no se vuelve a pedir la llave.
+work=""
+cleanup() {
+    keyctl purge user pixmatic-firstboot &> /dev/null || true
+    [[ -n ${work} ]] || return 0
+    if [[ -e ${work}/key ]]; then
+        cryptsetup luksRemoveKey -q "${luks}" "${work}/key" \
+            || echo "AVISO: no se ha podido borrar la ranura temporal de ${luks}" >&2
+    fi
+    rm -rf "${work}"
+}
+unlock=(--unlock-fido2-device=auto)
+if keyctl link @u @s 2> /dev/null && keyctl search @u user pixmatic-firstboot &> /dev/null; then
+    trap cleanup EXIT
+    work="$(mktemp -d /run/pixmatic-pin.XXXXXX)"
+    (umask 077; head -c 64 /dev/urandom > "${work}/key.new")
+    if cryptsetup luksAddKey -q --volume-key-keyring '%user:pixmatic-firstboot' \
+            --pbkdf pbkdf2 --pbkdf-force-iterations 1000 "${luks}" "${work}/key.new"; then
+        mv "${work}/key.new" "${work}/key"
+        unlock=(--unlock-key-file="${work}/key")
+    else
+        echo "AVISO: no se puede aprovechar el desbloqueo del arranque: hace falta la llave"
+    fi
+fi
+
+if [[ ${unlock[0]} == --unlock-fido2-device=auto ]]; then
+    # Una sola llave: con varias, el PIN podría ir a otra y gastar sus intentos
+    n="$(systemd-cryptenroll --fido2-device=list 2> /dev/null | grep -c '^/dev/' || true)"
+    (( n == 1 )) || die "tiene que haber UNA llave FIDO2 conectada (hay ${n})"
+fi
 
 if cryptsetup luksDump --dump-json-metadata "${luks}" \
         | jq -e 'any(.tokens[]; .type == "systemd-tpm2")' > /dev/null; then
@@ -79,15 +110,21 @@ if cryptsetup luksDump --dump-json-metadata "${luks}" \
 else
     step "Poniendo un PIN en ${luks}"
 fi
-echo "Primero, el PIN de la llave y tócala; después, el PIN nuevo del disco, dos veces."
+if [[ ${unlock[0]} == --unlock-fido2-device=auto ]]; then
+    echo "Primero, el PIN de la llave y tócala; después, el PIN nuevo del disco, dos veces."
+else
+    echo "Escribe el PIN nuevo del disco, dos veces."
+fi
 # Argon2id barato (decisiones §17): por defecto, gigas de RAM por cada PIN. Sin
 # política firmada ni pcrlock, que se usarían solas si existieran sus ficheros.
-systemd-cryptenroll --unlock-fido2-device=auto \
+systemd-cryptenroll "${unlock[@]}" \
     --tpm2-device=auto --tpm2-with-pin=yes --tpm2-pcrs="${pcrs}" \
     --tpm2-public-key= --tpm2-pcrlock= \
     --tpm2-argon2id-memory=256M --tpm2-argon2id-iter-time=500ms \
     --wipe-slot=tpm2 "${luks}"
 
+cleanup
+work=""
 step "PIN listo${pcrs:+, ligado a los PCR ${pcrs}}"
 systemd-cryptenroll "${luks}"
 [[ -z ${pcrs} ]] || echo "Si cambian los PCR (BIOS, gráfica, claves), entra con una llave y repite setup-pin."

@@ -167,7 +167,7 @@ ${ask}
     read -rp $'\nPulsa Intro para continuar. '
     while true; do
         choice="$(dlg --stdout --title "Instalación terminada" --no-cancel \
-                      --menu "La instalación ha terminado. Retira el medio de instalación antes de arrancar el sistema instalado.\n\nPara poner el PIN del disco, ejecuta setup-pin en CachyOS." 15 64 3 \
+                      --menu "La instalación ha terminado. Retira el medio de instalación antes de arrancar el sistema instalado.\n\nEl primer arranque termina la configuración: desbloquea el disco con una llave FIDO2, pon el PIN del disco y espera a que reinicie." 17 64 3 \
                       reboot   "Reiniciar" \
                       poweroff "Apagar" \
                       console  "Salir a la consola")" || continue   # Esc: se queda
