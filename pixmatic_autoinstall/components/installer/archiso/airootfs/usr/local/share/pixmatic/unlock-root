@@ -5,6 +5,11 @@
 # systemd-cryptsetup@root.service, que genera gpt-auto. Si abre el disco, esa
 # unidad lo encuentra abierto y termina bien. sh de busybox: no hay bash.
 #
+# - Antes de preguntar compara, sin gastar intentos, la SRK y la política de los
+#   PCR con el TPM (decisiones §24). Si el PIN no puede funcionar, pide
+#   directamente la llave y pone el fondo en rojo.
+# - Con Plymouth, el PIN (solo dígitos) se envía al llegar a ${max_pin}; con menos,
+#   con Intro. "-" borra lo escrito. Sin Plymouth, siempre con Intro.
 # - Intro en blanco: llave FIDO2. Cada PIN escrito es un solo intento del TPM.
 # - Tras ${max_fails} fallos del PIN, solo la llave. Desde ahí no se sale sin
 #   abrir el disco: si se saliera, la unidad volvería a pedir el PIN del TPM.
@@ -18,6 +23,21 @@ device="/dev/gpt-auto-root-luks"
 cryptsetup="/usr/lib/systemd/systemd-cryptsetup"
 measure="tpm2-measure-pcr=yes,tpm2-measure-keyslot-nvpcr=yes"
 max_fails=2
+max_pin=6   # el mismo que en setup-pin
+keys="/run/pixmatic-unlock.keys"
+digits="0123456789-"
+newline="
+"
+
+# Lo llama Plymouth con cada tecla (watch_digit y watch_enter), en la entrada estándar
+if [ "${1:-}" = key ]; then
+    read -r key
+    echo "key${key}" > "${keys}"
+    exit
+elif [ "${1:-}" = enter ]; then
+    echo enter > "${keys}"
+    exit
+fi
 export SYSTEMD_CRYPTSETUP_USE_TOKEN_MODULE=0
 # Solo en el primer arranque (decisiones §22): la clave del disco queda en el
 # llavero del kernel, solo para root, y setup-pin la usa y la borra. Si el
@@ -25,15 +45,140 @@ export SYSTEMD_CRYPTSETUP_USE_TOKEN_MODULE=0
 link=""
 [ ! -e /etc/pixmatic/firstboot-pending ] || link=",link-volume-key=@u::%user:pixmatic-firstboot"
 
+splash() { command -v plymouth > /dev/null && plymouth --ping 2> /dev/null; }
+
 say() {
     echo "$*" > /dev/console
-    if command -v plymouth > /dev/null && plymouth --ping; then
+    if splash; then
         plymouth display-message --text="$*"
     fi
 }
 
+# Órdenes para el tema de Plymouth (pixmatic.script): pin:<n>, key, opened y
+# alert:<texto>. Otros temas las ignoran.
+ui() {
+    if splash; then
+        plymouth update --status="pixmatic:$*"
+    fi
+}
+
+hex() { hexdump -v -e '1/1 "%02x"'; }
+sha256() { xxd -r -p | sha256sum | cut -d' ' -f1; }
+
+# ¿Puede abrir el disco el token TPM2 de ${json}? 1: seguro que no, con el
+# motivo en ${why}. Ante la duda (formato inesperado, falta algo), 0: se pide el
+# PIN. Solo lee: el TPM no cuenta ningún intento.
+check_tpm() {
+    local token srk now pcrs pcr mask=0 values="" policy
+
+    if [ ! -e /sys/class/tpm/tpm0 ]; then
+        why="no se encuentra el TPM"
+        return 1
+    fi
+
+    # Solo lo que inscribe setup-pin: PCR en SHA-256 y PIN, sin política firmada,
+    # pcrlock ni FIDO2
+    token="$(echo "${json}" | jq -c '[.tokens[] | select(.type == "systemd-tpm2")]
+        | select(length == 1) | .[0]
+        | .["tpm2-policy-hash"] |= (if type == "array" then . else [.] end)
+        | select(.["tpm2-pin"] == true and (.["tpm2-policy-hash"] | length) == 1
+            and ((.["tpm2-pcrs"] | length) == 0 or .["tpm2-pcr-bank"] == "sha256")
+            and ([has("tpm2_pcrlock", "tpm2_pubkey", "tpm2_fido2")] | any | not))')"
+    [ -n "${token}" ] || return 0
+
+    # SRK: tpm2_srk es un ESYS_TR, que contiene la parte pública tal cual
+    srk="$(echo "${token}" | jq -r '.tpm2_srk // empty' | base64 -d | hex)"
+    now="$(hex < /run/systemd/tpm2-srk-public-key.tpm2b_public)"
+    if [ -n "${srk}" ] && [ -n "${now}" ]; then
+        case "${srk}" in
+            *"${now}"*) ;;
+            *) why="el TPM se ha borrado o es otro"; return 1 ;;
+        esac
+    fi
+
+    # Política: PolicyPCR y PolicyAuthValue, como tpm2_calculate_sealing_policy()
+    # de systemd. Los PCR van en orden ascendente.
+    policy="$(printf '%064d' 0)"
+    pcrs="$(echo "${token}" | jq -r '.["tpm2-pcrs"] | sort | .[]')"
+    if [ -n "${pcrs}" ]; then
+        for pcr in ${pcrs}; do
+            now="$(cat "/sys/class/tpm/tpm0/pcr-sha256/${pcr}")"
+            [ "${#now}" -eq 64 ] || return 0
+            values="${values}${now}"
+            mask=$((mask | 1 << pcr))
+        done
+        policy="$(echo "${policy}0000017f00000001000b03$(printf '%02x%02x%02x' \
+            $((mask & 255)) $((mask >> 8 & 255)) $((mask >> 16 & 255)))$(echo "${values}" | sha256)" | sha256)"
+    fi
+    policy="$(echo "${policy}0000016b" | sha256)"
+    [ "${#policy}" -eq 64 ] || return 0
+    if [ "${policy}" != "$(echo "${token}" | jq -r '.["tpm2-policy-hash"][0]')" ]; then
+        why="ha cambiado algún PCR (firmware, hardware o Secure Boot)"
+        return 1
+    fi
+}
+
+# Esperan una sola tecla cada vez. --command no pasa por una shell: tiene que ser
+# un programa
+watch_digit() {
+    plymouth watch-keystroke --keys="${digits}" --command="$0 key" &
+    digit_pid=$!
+}
+watch_enter() {
+    plymouth watch-keystroke --keys="${newline}" --command="$0 enter" &
+    enter_pid=$!
+}
+
+# Lee el PIN tecla a tecla con Plymouth y lo deja en ${pin}. Falla si Plymouth
+# no está o deja de responder. "plymouth ask-for-password" no vale: solo
+# termina con Intro.
+read_pin() {
+    local event count=0
+    pin=""
+    splash || return 1
+    rm -f "${keys}"
+    (umask 077; mkfifo "${keys}") || return 1
+    exec 3<> "${keys}"
+    watch_enter
+    watch_digit
+    ui "pin:0"
+    while true; do
+        event=""
+        if ! read -r -t 1 event <&3; then
+            # Repite el estado: se pierde si la pantalla aún no estaba lista
+            splash || break
+            kill -0 "${digit_pid}" 2> /dev/null || watch_digit
+            kill -0 "${enter_pid}" 2> /dev/null || watch_enter
+            ui "pin:${count}"
+            continue
+        fi
+        case "${event}" in
+            enter) break ;;
+            key-) pin=""; count=0; watch_digit ;;
+            key[0-9])
+                pin="${pin}${event#key}"
+                count=$((count + 1))
+                [ "${count}" -lt "${max_pin}" ] || break
+                watch_digit
+                ;;
+        esac
+        ui "pin:${count}"
+    done
+    ui "pin:${count}"
+    # Si solo se matan los clientes, plymouthd los conserva y se tragan una tecla
+    # de la siguiente pregunta
+    plymouth ignore-keystroke --keys="${digits}"
+    plymouth ignore-keystroke --keys="${newline}"
+    kill "${enter_pid}" "${digit_pid}" 2> /dev/null
+    exec 3<&-
+    rm -f "${keys}"
+    [ -n "${event}" ]
+}
+
 # /run pasa al sistema: el primer arranque mira cómo se ha abierto el disco
 opened() {
+    [ -z "${alert_pid}" ] || kill "${alert_pid}" 2> /dev/null
+    ui opened
     echo "$1" > /run/pixmatic-unlock
     exit 0
 }
@@ -43,15 +188,34 @@ command -v systemd-ask-password > /dev/null && [ -x "${cryptsetup}" ] && [ -e "$
 
 fails=0
 notice=""
-# Sin PIN inscrito (p. ej. en el primer arranque), solo la llave. Los tokens
-# están en el JSON de la cabecera LUKS2, en claro desde el byte 4096.
-dd if="${device}" bs=4096 skip=1 count=255 2> /dev/null | grep -q '"systemd-tpm2"' \
-    || fails="${max_fails}"
+alert_pid=""
+# Los tokens están en el JSON de la cabecera LUKS2, en claro desde el byte 4096 y
+# relleno con ceros hasta el tamaño de la cabecera (bytes 8-15). La shell quita
+# los ceros.
+size="$(dd if="${device}" bs=8 skip=1 count=1 2> /dev/null | hex)"
+json="$(dd if="${device}" bs=4096 skip=1 count=$((0x${size:-0} / 4096 - 1)) 2> /dev/null)"
+case "${json}" in
+    *'"systemd-tpm2"'*)
+        if ! check_tpm; then
+            fails="${max_fails}"
+            alert="ALERTA: ${why}. El PIN no puede abrir el disco."
+            echo "${alert}" > /dev/console
+            # Repetido: se pierde si la pantalla aún no estaba lista
+            (n=0; while [ "${n}" -lt 30 ]; do ui "alert:${alert}"; sleep 1; n=$((n + 1)); done) &
+            alert_pid=$!
+        fi
+        ;;
+    # Sin PIN inscrito (p. ej. en el primer arranque), solo la llave
+    *) fails="${max_fails}" ;;
+esac
 while true; do
     pin=""
     if [ "${fails}" -lt "${max_fails}" ]; then
+        if splash; then
+            say "${notice}PIN del disco (Intro: llave FIDO2; -: borrar)"
+        fi
         # Si la pregunta falla o se cancela, como Intro en blanco: la llave
-        pin="$(systemd-ask-password --timeout=0 --emoji=no \
+        read_pin || pin="$(systemd-ask-password --timeout=0 --emoji=no \
             "${notice}PIN del disco (Intro: llave FIDO2):")" || pin=""
     fi
     if [ -n "${pin}" ]; then
@@ -67,6 +231,7 @@ while true; do
     else
         # Pide el PIN de la llave (solo si es una de las inscritas) y, si no hay
         # ninguna conectada, espera. Sin caché: reenviaría un PIN erróneo.
+        ui key
         say "Conecta una llave FIDO2, escribe su PIN y tócala cuando parpadee."
         "${cryptsetup}" attach root "${device}" - \
             "fido2-device=auto,password-cache=no,${measure}${link}" && opened fido2

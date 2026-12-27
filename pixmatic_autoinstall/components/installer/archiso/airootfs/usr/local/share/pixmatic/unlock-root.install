@@ -6,6 +6,7 @@
 
 build() {
     add_binary systemd-ask-password
+    add_binary jq   # para leer el token TPM2 (decisiones §24)
     add_file /usr/local/lib/pixmatic/unlock-root /usr/lib/pixmatic/unlock-root 755
     # Primer arranque (decisiones §22): la marca la borra pixmatic-firstboot
     if [[ -e /etc/pixmatic/firstboot-pending ]]; then
@@ -13,6 +14,9 @@ build() {
     fi
     # "-": si falla, sigue el desbloqueo de gpt-auto (solo el PIN del TPM2)
     add_systemd_drop_in systemd-cryptsetup@root.service pixmatic <<'EOF'
+[Unit]
+After=plymouth-start.service systemd-tpm2-setup-early.service
+
 [Service]
 ExecStartPre=-/usr/lib/pixmatic/unlock-root
 EOF

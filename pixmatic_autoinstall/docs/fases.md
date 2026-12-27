@@ -362,6 +362,21 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
 - [ ] Probar (el usuario): instalación completa, y un fallo provocado (no arranca
       Hyprland, el error se ve en tty1 y se puede entrar por la consola).
 
+## Fase 5e: pantalla de desbloqueo
+
+[decisiones.md §24](decisiones.md#24-pantalla-de-desbloqueo-tpm-comprobado-antes-y-pin-sin-intro-2026-12-27)
+
+- [x] Comprobación previa de la SRK y la política, PIN de 4 a 6 dígitos sin Intro y tema de
+      Plymouth (2026-12-27). Probado con `plymouthd` 26 en un contenedor, con una cabecera
+      y un `systemd-cryptsetup` simulados.
+- [x] Comprobación contrastada con la cabecera y el TPM reales (2026-12-27): SRK y política
+      coinciden con las calculadas.
+- [x] Arranque real en el sistema ya instalado (el usuario, 2026-12-27): funciona.
+- [ ] Probar en una instalación limpia, y los casos que falten (el usuario): PIN de 6 y de 4 dígitos, `-`, dos fallos y
+      llave, Intro y llave; fondo rojo con el TPM borrado; el primer arranque en tty1 tras
+      Plymouth, y el paso a Hyprland.
+- [x] Logo de CachyOS en claro, en lugar del de Omarchy (2026-12-27).
+
 ## Fase 6: restauración de la configuración
 
 - [x] Paquetes `chezmoi` y `etckeeper` instalados (2026-12-27).

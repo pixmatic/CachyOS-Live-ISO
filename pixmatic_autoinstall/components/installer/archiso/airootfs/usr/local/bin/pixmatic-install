@@ -78,6 +78,8 @@ sign_hook="/usr/local/share/pixmatic/secureboot-sign"
 # Desbloqueo de la raíz con PIN o llave FIDO2 en el initramfs (decisiones §19):
 # el script y, con .install, su hook de mkinitcpio
 unlock="/usr/local/share/pixmatic/unlock-root"
+# Tema de Plymouth de esa pantalla (decisiones §24)
+splash_theme="/usr/local/share/pixmatic/plymouth"
 # Para poner el PIN del disco, en el sistema ya instalado (decisiones §20)
 setup_pin="/usr/local/share/pixmatic/setup-pin"
 # Configuración del primer arranque (decisiones §22): unidad, script y módulos
@@ -258,6 +260,7 @@ aur_install() {  # <pkgbase>
 [[ -r ${auth_pkg} ]] || die "missing ${auth_pkg}"
 [[ -r ${sign_hook} ]] || die "missing ${sign_hook}"
 [[ -r ${unlock} && -r ${unlock}.install ]] || die "missing ${unlock} or its .install"
+[[ -r ${splash_theme}/pixmatic.plymouth && -r ${splash_theme}/pixmatic.script ]] || die "missing ${splash_theme}"
 [[ -r ${setup_pin} ]] || die "missing ${setup_pin}"
 [[ -r ${firstboot}/firstboot && -r ${firstboot}/pixmatic-firstboot.service ]] || die "missing ${firstboot}"
 [[ -r ${pixmatic_sb_dir}/db.luks && -r ${pixmatic_sb_dir}/db.pem ]] \
@@ -503,21 +506,15 @@ pixmatic_sb_cleanup
 # el PIN del TPM2 o una llave FIDO2 (decisiones §19). Las opciones persistentes de
 # la cabecera (allow-discards, sin workqueues) se aplican solas.
 
-# Plymouth como Calamares (Cal §18), si se instala: tema (cachyos con GPU
-# AMD; solo si su paquete se instala) y UseSimpledrm=1. Plymouth no lee
+# Plymouth, si se instala: tema propio, con el que se desbloquea el disco
+# (desviación, decisiones §24), y UseSimpledrm=1 como Calamares (Cal §18). El
+# tema no tiene dueño, así que vale antes del pacstrap. Plymouth no lee
 # drop-ins, así que se escribe plymouthd.conf; pacman dejará el del paquete
 # (solo comentarios) como .pacnew, que se borra tras el pacstrap.
 if installs plymouth; then
-    theme="cachyos-bootanimation"; theme_pkg="cachyos-plymouth-bootanimation"
-    if chwd --check amd &> /dev/null; then
-        theme="cachyos"; theme_pkg="cachyos-plymouth-theme"
-    fi
+    install -Dm644 -t "${mnt}/usr/share/plymouth/themes/pixmatic" "${splash_theme}"/*
     mkdir -p "${mnt}/etc/plymouth"
-    {
-        echo "[Daemon]"
-        if installs "${theme_pkg}"; then echo "Theme=${theme}"; fi
-        echo "UseSimpledrm=1"
-    } > "${mnt}/etc/plymouth/plymouthd.conf"
+    printf '[Daemon]\nTheme=pixmatic\nUseSimpledrm=1\n' > "${mnt}/etc/plymouth/plymouthd.conf"
 fi
 
 # --- 6. pacstrap único (decisiones §5) ----------------------------------------

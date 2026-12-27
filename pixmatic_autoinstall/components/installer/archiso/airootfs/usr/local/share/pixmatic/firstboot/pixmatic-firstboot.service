@@ -1,8 +1,9 @@
 # Configuración del primer arranque (decisiones §22). Se ejecuta una sola vez:
 # el script se deshabilita al empezar. Before=: el "login:" de tty1 espera.
+# plymouth-quit-wait: hasta entonces, Plymouth tiene la pantalla y el teclado.
 [Unit]
 Description=pixmatic first boot configuration
-After=systemd-user-sessions.service pixmatic-auth.socket
+After=systemd-user-sessions.service pixmatic-auth.socket plymouth-quit-wait.service
 Before=getty@tty1.service
 
 [Service]

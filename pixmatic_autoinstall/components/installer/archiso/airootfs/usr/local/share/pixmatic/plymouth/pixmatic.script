@@ -1,0 +1,259 @@
+# pixmatic: tema de Plymouth para desbloquear el disco (decisiones §24).
+# Diseño e imágenes de Omarchy (default/plymouth, ver LICENSE), salvo logo.png, el
+# de CachyOS en claro.
+#
+# unlock-root le habla con "plymouth update --status=pixmatic:<orden>":
+#   pin:<n>         campo del PIN del disco con n puntos
+#   key             oculta el campo; el PIN de la llave lo pide systemd
+#   alert:<texto>   fondo rojo y aviso: el PIN no puede abrir el disco
+#   opened          disco abierto: barra de progreso
+
+#----------------------------------------- Imágenes --------------------------------
+
+names[0] = "logo";
+names[1] = "lock";
+names[2] = "entry";
+names[3] = "bullet";
+names[4] = "progress_box";
+names[5] = "progress_bar";
+
+for (i = 0; i < 6; i++) {
+  source[names[i]] = Image(names[i] + ".png");
+}
+
+logo = Sprite();
+lock = Sprite();
+entry = Sprite();
+progress_box = Sprite();
+progress_bar = Sprite();
+message = Sprite();
+prompt = Sprite();
+alert = Sprite();
+bullets = [];
+
+#----------------------------------------- Estado ----------------------------------
+
+# En "state" y no sueltas: una variable global y una local de una función con el
+# mismo nombre son la misma
+state = [];
+state.width = 0;
+state.height = 0;
+state.pin_mode = 0;       # pregunta unlock-root, no systemd
+state.field = 0;          # campo visible
+state.count = 0;          # puntos
+state.progress = -1;      # -1: sin barra
+state.frame = 0;
+state.message_text = "";
+state.prompt_text = "";
+state.alert_text = "";
+
+#----------------------------------------- Dibujo ----------------------------------
+
+fun scaled(name, factor) {
+  return source[name].Scale(Math.Int(source[name].GetWidth() * factor),
+                            Math.Int(source[name].GetHeight() * factor));
+}
+
+fun centered(sprite, y) {
+  sprite.SetX(Math.Int((state.width - sprite.GetImage().GetWidth()) / 2));
+  sprite.SetY(Math.Int(y));
+}
+
+# Texto centrado; si no cabe a lo ancho, más pequeño
+fun draw_text(sprite, text, y, size, red, green, blue) {
+  if (text == "") {
+    sprite.SetOpacity(0);
+    return;
+  }
+  size = Math.Int(size * state.scale);
+  image = Image.Text(text, red, green, blue, 1, "Adwaita Sans " + size);
+  if (image.GetWidth() > state.width * 0.95) {
+    size = Math.Int(size * state.width * 0.95 / image.GetWidth());
+    image = Image.Text(text, red, green, blue, 1, "Adwaita Sans " + size);
+  }
+  sprite.SetImage(image);
+  centered(sprite, y);
+  sprite.SetZ(10);
+  sprite.SetOpacity(1);
+}
+
+fun draw_texts() {
+  draw_text(prompt, state.prompt_text, state.entry_bottom + 16 * state.scale, 12, 0.66, 0.69, 0.84);
+  draw_text(message, state.message_text, state.entry_bottom + 48 * state.scale, 14, 0.75, 0.79, 0.96);
+  draw_text(alert, state.alert_text, state.logo_top - 90 * state.scale, 20, 1, 1, 1);
+}
+
+fun draw_field() {
+  lock.SetOpacity(state.field);
+  entry.SetOpacity(state.field);
+  for (i = 0; i < state.count || bullets[i]; i++) {
+    if (!bullets[i]) {
+      bullets[i] = Sprite();
+    }
+    bullets[i].SetImage(state.bullet_image);
+    bullets[i].SetPosition(entry.GetX() + (20 + i * 12) * state.scale,
+                           entry.GetY() + (entry.GetImage().GetHeight() - state.bullet_image.GetHeight()) / 2, 2);
+    # Los que no caben en el campo no se dibujan
+    bullets[i].SetOpacity(state.field && i < state.count && i < 21);
+  }
+}
+
+fun draw_progress() {
+  visible = state.progress >= 0;
+  progress_box.SetOpacity(visible);
+  progress_bar.SetOpacity(visible);
+  if (visible) {
+    width = Math.Int(source["progress_bar"].GetWidth() * state.scale * state.progress);
+    if (width < 1) width = 1;
+    progress_bar.SetImage(source["progress_bar"].Scale(width, Math.Int(source["progress_bar"].GetHeight() * state.scale)));
+  }
+}
+
+# El diseño es para 1080 de alto. Se repite si cambia la ventana: hay pantallas
+# que aparecen después de arrancar plymouthd.
+fun layout() {
+  state.width = Window.GetWidth();
+  state.height = Window.GetHeight();
+  state.scale = state.height / 1080;
+  if (state.width / 1920 < state.scale) state.scale = state.width / 1920;
+
+  logo.SetImage(scaled("logo", state.scale * 0.6));
+  centered(logo, (state.height - logo.GetImage().GetHeight()) / 2);
+  state.logo_top = logo.GetY();
+
+  entry.SetImage(scaled("entry", state.scale));
+  centered(entry, logo.GetY() + logo.GetImage().GetHeight() + 40 * state.scale);
+  entry.SetZ(1);
+  state.entry_bottom = entry.GetY() + entry.GetImage().GetHeight();
+
+  lock.SetImage(scaled("lock", state.scale * 0.4));
+  lock.SetPosition(entry.GetX() - lock.GetImage().GetWidth() - 15 * state.scale,
+                   entry.GetY() + (entry.GetImage().GetHeight() - lock.GetImage().GetHeight()) / 2, 1);
+
+  state.bullet_image = scaled("bullet", state.scale / 2);
+
+  progress_box.SetImage(scaled("progress_box", state.scale));
+  centered(progress_box, entry.GetY() + (entry.GetImage().GetHeight() - progress_box.GetImage().GetHeight()) / 2);
+  progress_bar.SetPosition(progress_box.GetX(), progress_box.GetY(), 1);
+
+  draw_field();
+  draw_progress();
+  draw_texts();
+}
+
+fun background(red, green, blue) {
+  Window.SetBackgroundTopColor(red, green, blue);
+  Window.SetBackgroundBottomColor(red, green, blue);
+}
+
+#----------------------------------------- Órdenes ---------------------------------
+
+fun hide_field() {
+  state.pin_mode = 0;
+  state.field = 0;
+  state.count = 0;
+  state.prompt_text = "";
+  draw_field();
+  draw_texts();
+}
+
+fun status_callback(status) {
+  status = String(status);
+  if (status.SubString(0, 9) != "pixmatic:") return;
+  order = status.SubString(9, status.Length());
+
+  if (order.SubString(0, 4) == "pin:") {
+    count = 0;
+    # No hay conversión de texto a número
+    digits = String("0123456789");
+    for (i = 1; i <= 9; i++) {
+      if (order.CharAt(4) == digits.CharAt(i)) count = i;
+    }
+    if (state.pin_mode && state.count == count) return;
+    state.pin_mode = 1;
+    state.field = 1;
+    state.count = count;
+    draw_field();
+  } else if (order == "key") {
+    hide_field();
+  } else if (order.SubString(0, 6) == "alert:") {
+    text = order.SubString(6, order.Length());
+    if (state.alert_text == text) return;
+    state.alert_text = text;
+    background(0.29, 0.04, 0.07);
+    draw_texts();
+  } else if (order == "opened") {
+    hide_field();
+    state.message_text = "";
+    draw_texts();
+    state.progress = 0;
+    state.frame = 0;
+  }
+}
+
+# Preguntas de systemd: el PIN de la llave
+fun password_callback(text, count) {
+  state.pin_mode = 0;
+  state.field = 1;
+  state.count = count;
+  draw_field();
+  if (state.prompt_text != text) {
+    state.prompt_text = text;
+    draw_texts();
+  }
+}
+
+fun normal_callback() {
+  if (!state.pin_mode) hide_field();
+}
+
+fun message_callback(text) {
+  state.message_text = text;
+  draw_texts();
+}
+
+fun hide_message_callback(text) {
+  if (state.message_text == text) {
+    state.message_text = "";
+    draw_texts();
+  }
+}
+
+# Esc cambiaría a los mensajes del arranque y quitaría esta pantalla
+fun validate_callback(text, added) {
+  if (added == "\e") return 0;
+  return 1;
+}
+
+fun refresh_callback() {
+  if (Window.GetWidth() != state.width || Window.GetHeight() != state.height) {
+    layout();
+  }
+  # Barra ficticia, como la de Omarchy: frena hasta el 70 % en 15 s (50 fps)
+  if (state.progress >= 0 && state.frame < 750) {
+    state.frame++;
+    left = 1 - state.frame / 750;
+    state.progress = 0.7 * (1 - left * left);
+    draw_progress();
+  }
+}
+
+# Lo que quede de barra, al terminar el arranque
+fun progress_callback(duration, progress) {
+  if (state.progress >= 0 && progress > state.progress && progress >= 0.7) {
+    state.progress = progress;
+    draw_progress();
+  }
+}
+
+background(0.101, 0.105, 0.149);
+layout();
+
+Plymouth.SetRefreshFunction(refresh_callback);
+Plymouth.SetBootProgressFunction(progress_callback);
+Plymouth.SetUpdateStatusFunction(status_callback);
+Plymouth.SetDisplayPasswordFunction(password_callback);
+Plymouth.SetDisplayNormalFunction(normal_callback);
+Plymouth.SetDisplayMessageFunction(message_callback);
+Plymouth.SetHideMessageFunction(hide_message_callback);
+Plymouth.SetValidateInputFunction(validate_callback);

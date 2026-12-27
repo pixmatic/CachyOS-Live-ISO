@@ -1504,14 +1504,18 @@ lo deja en `/usr/local/bin/setup-pin`. Lo ejecuta el primer arranque (§22) y de
 mano, para cambiar o restablecer el PIN.
 
 - Inscribe el TPM2 con un PIN en la cabecera LUKS2 de la raíz, desbloqueando con una
-  llave FIDO2, y **solo entonces** borra la ranura TPM2 anterior, si hay:
+  llave FIDO2. **Antes borra la ranura TPM2 anterior**, si hay, para que el PIN quede
+  siempre en la ranura 0 (el usuario, 2026-12-27; antes se borraba después y cambiaba de
+  ranura cada vez). Si falla entre medias, queda sin PIN hasta repetirlo: por eso exige
+  que haya alguna llave inscrita. La ranura temporal del primer arranque (§22) va en la 31.
 
   ```
+  systemd-cryptenroll --wipe-slot=tpm2 <partición LUKS2>
   systemd-cryptenroll --unlock-fido2-device=auto \
       --tpm2-device=auto --tpm2-with-pin=yes --tpm2-pcrs=0+2+3+5+6+7 \
       --tpm2-public-key= --tpm2-pcrlock= \
       --tpm2-argon2id-memory=256M --tpm2-argon2id-iter-time=500ms \
-      --wipe-slot=tpm2 <partición LUKS2>
+      <partición LUKS2>
   ```
 
 - **Ligado a los PCR `0+2+3+5+6+7`** del arranque en curso si Secure Boot está activo y
@@ -1574,7 +1578,7 @@ entrar a diagnosticar, y lo que solo existe en el live.
 | `chwd` | instala paquetes y puede regenerar la UKI |
 | Instantánea inicial de snapper | estado previo al script; habrá otra al terminar este con éxito |
 | Copia de `setup-pin` | sale de la ISO; se ejecuta a mano |
-| Plymouth y conexiones de NetworkManager (hoy inactivos) | uno va en el initramfs; las otras vienen del live |
+| Plymouth (§24) y conexiones de NetworkManager (hoy inactivas) | uno va en el initramfs; las otras vienen del live |
 
 | Pasa al script |
 |---|
@@ -1704,3 +1708,60 @@ aplicación.
 8. **Primero se prueba en el sistema instalado y luego pasa al script**, consultando la
    documentación de la versión instalada. Solo se da por bueno tras una instalación
    limpia.
+
+## 24. Pantalla de desbloqueo: TPM comprobado antes, y PIN sin Intro (2026-12-27)
+
+Decisión del usuario; completa §19 y §20. Probada por el usuario en un arranque real, sobre el
+sistema ya instalado; falta en una instalación limpia.
+
+### Comprobación previa del TPM
+
+Antes de pedir nada, `unlock-root` mira si el PIN puede abrir el disco. Si no puede, pide
+directamente la llave FIDO2, con el **fondo en rojo oscuro** y el motivo. Solo lee: no gasta
+intentos del TPM. Motivo: el 2026-12-27, tras borrarse el TPM, el arranque pidió un PIN
+que no podía funcionar.
+
+| Se compara | Cabecera LUKS2 (token `systemd-tpm2`) | Ahora | Detecta |
+|---|---|---|---|
+| SRK | `tpm2_srk` (un `ESYS_TR`, que contiene la parte pública) | `/run/systemd/tpm2-srk-public-key.tpm2b_public`, de `systemd-tpm2-setup-early.service` | TPM borrado o distinto |
+| Política | `tpm2-policy-hash` | PolicyPCR + PolicyAuthValue, calculada con `/sys/class/tpm/tpm0/pcr-sha256/` | cambio en algún PCR |
+
+- La política se calcula como `tpm2_calculate_sealing_policy()` (systemd `v263`,
+  `src/shared/tpm2-util.c`). Solo se entiende lo que inscribe `setup-pin`: PIN, PCR en
+  SHA-256 y sin política firmada, pcrlock ni FIDO2.
+- **Ante la duda, se pide el PIN**, como antes. Sin ningún TPM, la llave y en rojo.
+- Sin PIN inscrito (primer arranque), la llave con el fondo normal: no es una alerta.
+- No detecta un TPM bloqueado por fallos ni dice qué PCR ha cambiado: el token solo guarda
+  la huella conjunta.
+- Es un aviso, no una protección: quien pueda cambiar el initramfs puede quitarlo. De eso
+  se encarga Secure Boot (§18).
+
+### PIN de 4 a 6 dígitos
+
+- Se **envía solo al sexto dígito**; con menos, con Intro. Intro en blanco pasa a la llave
+  y `-` borra lo escrito. `setup-pin` exige de 4 a 6 dígitos (`max_pin` está en los dos
+  scripts). Un PIN anterior más largo o con otros caracteres ya no se puede escribir: se
+  entra con la llave y se repite `setup-pin`.
+- `plymouth ask-for-password` solo termina con Intro, así que se lee tecla a tecla con
+  `plymouth watch-keystroke`. Ese modo no recibe Esc ni Retroceso; de ahí `-`. Descartado un
+  lector propio de `/dev/input` en C: más código compilado en el arranque.
+- `--command` no pasa por una shell (`execvp`), y al terminar hay que usar
+  `ignore-keystroke`: matar al cliente no basta, y se pierde la primera tecla siguiente.
+- El PIN de la llave lo pide systemd y sigue necesitando Intro.
+- Sin Plymouth, o si deja de responder, `systemd-ask-password` como antes, con Intro.
+
+### Tema de Plymouth
+
+- `plymouth` pasa a `true` en `settings.jsonc`, con **tema propio** (`pixmatic`), basado en
+  el diseño y las imágenes de Omarchy (`default/plymouth`, commit `ac2690cd`, licencia
+  MIT, incluida), con el logo de CachyOS en claro (del usuario). Desviación de Calamares, que usa `cachyos-bootanimation` o `cachyos`; se
+  mantiene `UseSimpledrm=1`.
+- Se escala con la pantalla (diseñado para 1080 de alto) e ignora Esc, que cambiaría a los
+  mensajes de arranque.
+- `unlock-root` le manda órdenes con `plymouth update --status=pixmatic:…` (`pin:<n>`,
+  `key`, `alert:<texto>`, `opened`). Solo viaja el número de dígitos, nunca el PIN.
+- En el repo, `components/installer/archiso/airootfs/usr/local/share/pixmatic/plymouth/`;
+  en el sistema, `/usr/share/plymouth/themes/pixmatic/` (fuera de `/usr/local`: es donde el
+  hook de mkinitcpio busca los temas), antes del `pacstrap`.
+- `pixmatic-firstboot.service` espera a `plymouth-quit-wait.service`, como getty: hasta
+  entonces Plymouth tiene la pantalla y el teclado.

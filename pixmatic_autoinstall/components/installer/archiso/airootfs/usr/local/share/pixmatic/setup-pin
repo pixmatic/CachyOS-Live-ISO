@@ -7,14 +7,18 @@
 #
 # El PIN queda ligado a los PCR de este arranque, así que Secure Boot tiene que
 # estar activo y verificando (Maximum Security), y el arranque ser el normal,
-# con rEFInd. Hace falta una llave FIDO2. Si algo falla, la cabecera queda como
-# estaba: systemd-cryptenroll solo borra la ranura anterior tras crear la nueva.
+# con rEFInd. Hace falta una llave FIDO2. El PIN anterior se borra antes de crear
+# el nuevo, para que quede siempre en la ranura 0 (la primera libre). Si falla
+# después de borrarlo, no hay PIN hasta repetir setup-pin: quedan las llaves.
 
 set -Eeuo pipefail
 [[ ${EUID} -eq 0 ]] || exec sudo -- "$(readlink -f "$0")" "$@"
 trap 'echo "ERROR: línea ${LINENO}: ${BASH_COMMAND}" >&2' ERR
 
 pcrs="0+2+3+5+6+7"
+# Al arrancar, el PIN se envía solo al llegar a max_pin (el de unlock-root)
+min_pin=4
+max_pin=6
 db_cert="/var/lib/secureboot/db.pem"
 
 step() { printf '\n==> %s\n' "$*"; }
@@ -73,7 +77,8 @@ fi
 # En el primer arranque, si el disco se abrió con una llave, unlock-root dejó la
 # clave del disco en el llavero del kernel: con ella se crea una ranura temporal
 # (512 bits aleatorios, en /run) para systemd-cryptenroll, que no acepta la clave
-# directamente. Así no se vuelve a pedir la llave.
+# directamente. Así no se vuelve a pedir la llave. En la última ranura, para dejar
+# libre la 0, que es la del PIN.
 work=""
 cleanup() {
     keyctl purge user pixmatic-firstboot &> /dev/null || true
@@ -90,7 +95,7 @@ if keyctl link @u @s 2> /dev/null && keyctl search @u user pixmatic-firstboot &>
     work="$(mktemp -d /run/pixmatic-pin.XXXXXX)"
     (umask 077; head -c 64 /dev/urandom > "${work}/key.new")
     if cryptsetup luksAddKey -q --volume-key-keyring '%user:pixmatic-firstboot' \
-            --pbkdf pbkdf2 --pbkdf-force-iterations 1000 "${luks}" "${work}/key.new"; then
+            --new-key-slot 31 --pbkdf pbkdf2 --pbkdf-force-iterations 1000 "${luks}" "${work}/key.new"; then
         mv "${work}/key.new" "${work}/key"
         unlock=(--unlock-key-file="${work}/key")
     else
@@ -104,24 +109,43 @@ if [[ ${unlock[0]} == --unlock-fido2-device=auto ]]; then
     (( n == 1 )) || die "tiene que haber UNA llave FIDO2 conectada (hay ${n})"
 fi
 
-if cryptsetup luksDump --dump-json-metadata "${luks}" \
-        | jq -e 'any(.tokens[]; .type == "systemd-tpm2")' > /dev/null; then
+has_token() {  # <tipo>
+    cryptsetup luksDump --dump-json-metadata "${luks}" \
+        | jq -e --arg t "$1" 'any(.tokens[]; .type == $t)' > /dev/null
+}
+# Sin llaves inscritas, borrar el PIN podría dejar el disco sin forma de abrirse
+has_token systemd-fido2 || die "${luks} no tiene ninguna llave FIDO2 inscrita"
+if has_token systemd-tpm2; then
     step "Sustituyendo el PIN de ${luks}"
 else
     step "Poniendo un PIN en ${luks}"
 fi
+while true; do
+    read -rsp "PIN nuevo del disco (de ${min_pin} a ${max_pin} dígitos): " pin || die "cancelado"
+    echo
+    if [[ ! ${pin} =~ ^[0-9]+$ ]] || (( ${#pin} < min_pin || ${#pin} > max_pin )); then
+        echo "Tiene que tener de ${min_pin} a ${max_pin} dígitos, y nada más."
+        continue
+    fi
+    read -rsp "Repite el PIN nuevo: " again || die "cancelado"
+    echo
+    [[ ${pin} != "${again}" ]] || break
+    echo "No coinciden."
+done
+if has_token systemd-tpm2; then
+    systemd-cryptenroll --wipe-slot=tpm2 "${luks}"
+fi
 if [[ ${unlock[0]} == --unlock-fido2-device=auto ]]; then
-    echo "Primero, el PIN de la llave y tócala; después, el PIN nuevo del disco, dos veces."
-else
-    echo "Escribe el PIN nuevo del disco, dos veces."
+    echo "Ahora, el PIN de la llave, y tócala."
 fi
 # Argon2id barato (decisiones §17): por defecto, gigas de RAM por cada PIN. Sin
 # política firmada ni pcrlock, que se usarían solas si existieran sus ficheros.
-systemd-cryptenroll "${unlock[@]}" \
+NEWPIN="${pin}" systemd-cryptenroll "${unlock[@]}" \
     --tpm2-device=auto --tpm2-with-pin=yes --tpm2-pcrs="${pcrs}" \
     --tpm2-public-key= --tpm2-pcrlock= \
     --tpm2-argon2id-memory=256M --tpm2-argon2id-iter-time=500ms \
-    --wipe-slot=tpm2 "${luks}"
+    "${luks}" \
+    || die "no se ha puesto el PIN: el disco solo se abre con una llave. Repite setup-pin"
 
 cleanup
 work=""
