@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Configuración del TPM (fTPM de la placa) recién borrado.
+# Decisión del usuario (2026-12-26): maxTries 6, recoveryTime 24 h,
+# lockoutRecovery 24 h, y contraseña de bloqueo aleatoria que no se guarda
+# en ningún sitio (para cambiar los límites hay que borrar el TPM: con este mismo
+# script o desde la BIOS). Lo instala pixmatic-install (decisiones §25).
+# Solo con sudo: el fichero es de root, con modo 744. Si el TPM no está borrado, ofrece borrarlo (s/n) y,
+# tras reiniciar, hay que ejecutarlo otra vez:
+#   sudo tpm-setup
+# Después: volver a registrar el TPM2+PIN de los LUKS que lo usen (en CachyOS, setup-pin).
+set -euo pipefail
+
+MAX_TRIES=6
+RECOVERY_TIME=86400          # s: un intento más cada 24 h
+LOCKOUT_RECOVERY=86400       # s: tras un fallo de la contraseña de bloqueo
+
+# ---------------------------------------------------------------------------
+# Paso 1: requisitos. Directorio temporal en /run (RAM), solo root, para la
+# contraseña de bloqueo del paso 4.
+# ---------------------------------------------------------------------------
+[[ $EUID -eq 0 ]] || { echo "ERROR: ejecútalo con sudo." >&2; exit 1; }
+command -v tpm2 >/dev/null || { echo "ERROR: falta el paquete tpm2-tools." >&2; exit 1; }
+TMP=$(mktemp -d -p /run tpm-setup.XXXXXX)
+trap 'rm -rf "$TMP"' EXIT
+
+# ---------------------------------------------------------------------------
+# Paso 2: comprobar que el TPM está recién borrado (sin contraseña de bloqueo
+# y sin bloqueo). Si no lo está, ofrece pedir a la placa que lo borre en el
+# siguiente arranque (PPI, operación 5: no necesita la contraseña de bloqueo y
+# esta placa no pide confirmación; probado el 2026-12-23) y termina: tras
+# reiniciar hay que volver a ejecutar el script. No se prueban contraseñas.
+# ---------------------------------------------------------------------------
+PPI=/sys/class/tpm/tpm0/ppi
+VARS=$(tpm2 getcap properties-variable)
+prop() { awk -v k="$1:" '$1 == k { print $2 }' <<<"$VARS"; }
+AUTH_SET=$(prop lockoutAuthSet); IN_LOCKOUT=$(prop inLockout)
+[[ $AUTH_SET == [01] && $IN_LOCKOUT == [01] ]] \
+  || { echo "ERROR: no se ha podido leer el estado del TPM." >&2; exit 1; }
+if [[ $AUTH_SET == 1 || $IN_LOCKOUT == 1 ]]; then
+  echo
+  [[ $AUTH_SET == 0 ]] || echo "El TPM ya está configurado: tiene contraseña de bloqueo."
+  [[ $IN_LOCKOUT == 0 ]] || echo "El TPM está bloqueado por fallos."
+  echo "Fallos acumulados: $(( $(prop TPM2_PT_LOCKOUT_COUNTER) )) de $(( $(prop TPM2_PT_MAX_AUTH_FAIL) ))."
+  echo "Para configurarlo de nuevo hay que borrarlo. Al borrarlo se pierden el PIN"
+  echo "del disco y todo lo que otros sistemas guarden en él (BitLocker: ten su clave"
+  echo "de recuperación). Los datos no se tocan, pero arrancarás con una llave FIDO2."
+  [[ -w $PPI/request ]] \
+    || { echo "ERROR: la placa no admite la orden de borrado: hazlo desde la BIOS." >&2; exit 1; }
+  read -rp "¿Borrar el TPM en el próximo arranque? (s/n): " r || r=
+  [[ $r == [sS] ]] || { echo "Cancelado: no se ha tocado nada."; exit 1; }
+  echo 5 > "$PPI/request" \
+    || { echo "ERROR: la placa ha rechazado la orden: borra el TPM desde la BIOS." >&2; exit 1; }
+  echo
+  echo "Orden enviada: el TPM se borrará al reiniciar (la placa puede reiniciarse dos veces)."
+  echo "Después:"
+  echo "  1. Arranca con una llave FIDO2 (la pantalla saldrá en rojo: es lo esperado)."
+  echo "  2. Vuelve a ejecutar este script: sudo tpm-setup"
+  echo "  3. En CachyOS, pon el PIN con setup-pin."
+  echo "Reinicia cuando quieras: systemctl reboot"
+  exit 0
+fi
+
+# ---------------------------------------------------------------------------
+# Paso 3: límites contra fuerza bruta (contador único para todo el TPM).
+# ---------------------------------------------------------------------------
+tpm2 dictionarylockout --setup-parameters --max-tries="$MAX_TRIES" \
+  --recovery-time="$RECOVERY_TIME" --lockout-recovery-time="$LOCKOUT_RECOVERY"
+
+# ---------------------------------------------------------------------------
+# Paso 4: contraseña de bloqueo aleatoria (32 bytes binarios; "file:" la usa
+# tal cual) que no se guarda: se escribe en un fichero de /run (RAM, 600; no
+# pasa por la línea de órdenes, que cualquier usuario puede leer en /proc) y
+# se borra al terminar. Nunca probarla después (un fallo bloquea la jerarquía
+# de bloqueo 24 h).
+# ---------------------------------------------------------------------------
+(umask 077; head -c 32 /dev/urandom > "$TMP/lockout")
+tpm2 changeauth -c lockout "file:$TMP/lockout"
+rm -f "$TMP/lockout"
+
+# ---------------------------------------------------------------------------
+# Paso 5: releer y mostrar.
+# ---------------------------------------------------------------------------
+tpm2 getcap properties-variable \
+  | grep -E '^ *(lockoutAuthSet|inLockout):|^TPM2_PT_(MAX_AUTH_FAIL|LOCKOUT_INTERVAL|LOCKOUT_RECOVERY|LOCKOUT_COUNTER):'
+echo "Hecho. Esperado: lockoutAuthSet 1, inLockout 0, MAX_AUTH_FAIL $MAX_TRIES, LOCKOUT_INTERVAL y LOCKOUT_RECOVERY $RECOVERY_TIME (0x15180)."

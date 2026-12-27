@@ -376,6 +376,8 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
       llave, Intro y llave; fondo rojo con el TPM borrado; el primer arranque en tty1 tras
       Plymouth, y el paso a Hyprland.
 - [x] Logo de CachyOS en claro, en lugar del de Omarchy (2026-12-27).
+- [x] `setup-pin` y `tpm-setup` en `/usr/local/lib/pixmatic/tpm/`, con enlaces en
+      `/usr/local/bin` (2026-12-27, decisiones §25). Falta probarlo en una instalación.
 
 ## Fase 6: restauración de la configuración
 

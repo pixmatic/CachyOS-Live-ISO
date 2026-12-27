@@ -82,6 +82,8 @@ unlock="/usr/local/share/pixmatic/unlock-root"
 splash_theme="/usr/local/share/pixmatic/plymouth"
 # Para poner el PIN del disco, en el sistema ya instalado (decisiones §20)
 setup_pin="/usr/local/share/pixmatic/setup-pin"
+# Para borrar y configurar el TPM, también en el sistema instalado (decisiones §25)
+tpm_setup="/usr/local/share/pixmatic/tpm-setup"
 # Configuración del primer arranque (decisiones §22): unidad, script y módulos
 firstboot="/usr/local/share/pixmatic/firstboot"
 mapper="${pixmatic_root_mapper}"      # nombre que usa gpt-auto para la raíz LUKS
@@ -262,6 +264,7 @@ aur_install() {  # <pkgbase>
 [[ -r ${unlock} && -r ${unlock}.install ]] || die "missing ${unlock} or its .install"
 [[ -r ${splash_theme}/pixmatic.plymouth && -r ${splash_theme}/pixmatic.script ]] || die "missing ${splash_theme}"
 [[ -r ${setup_pin} ]] || die "missing ${setup_pin}"
+[[ -r ${tpm_setup} ]] || die "missing ${tpm_setup}"
 [[ -r ${firstboot}/firstboot && -r ${firstboot}/pixmatic-firstboot.service ]] || die "missing ${firstboot}"
 [[ -r ${pixmatic_sb_dir}/db.luks && -r ${pixmatic_sb_dir}/db.pem ]] \
     || die "missing the Secure Boot keys in ${pixmatic_sb_dir}"
@@ -456,7 +459,12 @@ echo "HOOKS=(base systemd keyboard autodetect microcode modconf block sd-vconsol
     > "${mnt}/etc/mkinitcpio.conf.d/90-pixmatic.conf"
 install -Dm755 "${unlock}" "${mnt}/usr/local/lib/pixmatic/unlock-root"
 install -Dm644 "${unlock}.install" "${mnt}/etc/initcpio/install/pixmatic-unlock"
-install -Dm755 "${setup_pin}" "${mnt}/usr/local/bin/setup-pin"
+# Órdenes para usar a mano: los scripts, en lib, y un enlace en bin (decisiones
+# §25). tpm-setup, ejecutable solo por root: puede borrar el TPM
+install -Dm755 "${setup_pin}" "${mnt}/usr/local/lib/pixmatic/tpm/setup-pin"
+install -Dm744 "${tpm_setup}" "${mnt}/usr/local/lib/pixmatic/tpm/tpm-setup"
+mkdir -p "${mnt}/usr/local/bin"
+ln -sf -t "${mnt}/usr/local/bin" ../lib/pixmatic/tpm/{setup-pin,tpm-setup}
 # Con esta marca, el initramfs del pacstrap sirve para el primer arranque: deja
 # la clave del disco en el llavero del kernel, para que setup-pin no vuelva a
 # pedir la llave (decisiones §22)

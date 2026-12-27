@@ -1500,7 +1500,7 @@ Cómo se hace:
 ## 20. `setup-pin`: poner o cambiar el PIN del disco (2026-12-26)
 
 Decisión del usuario; sustituye a *Restablecer PIN del TPM* del live (§13). El instalador
-lo deja en `/usr/local/bin/setup-pin`. Lo ejecuta el primer arranque (§22) y después se usa a
+lo deja en `/usr/local/lib/pixmatic/tpm/`, con un enlace en `/usr/local/bin` (§25). Lo ejecuta el primer arranque (§22) y después se usa a
 mano, para cambiar o restablecer el PIN.
 
 - Inscribe el TPM2 con un PIN en la cabecera LUKS2 de la raíz, desbloqueando con una
@@ -1765,3 +1765,18 @@ que no podía funcionar.
   hook de mkinitcpio busca los temas), antes del `pacstrap`.
 - `pixmatic-firstboot.service` espera a `plymouth-quit-wait.service`, como getty: hasta
   entonces Plymouth tiene la pantalla y el teclado.
+
+## 25. `setup-pin` y `tpm-setup`: scripts en `lib`, enlaces en `bin` (2026-12-27)
+
+Decisión del usuario; **falta probarlo en una instalación**.
+
+- Los dos scripts van en `/usr/local/lib/pixmatic/tpm/`, con enlaces simbólicos relativos en
+  `/usr/local/bin`. Matiza §23, regla 2.3.
+- **`tpm-setup`**, nuevo en el instalador: configura los límites contra fuerza bruta de un
+  TPM recién borrado y, si no lo está, ofrece borrarlo en el siguiente arranque. Es una copia
+  del `tpm-setup.sh` del proyecto `refind_boot` (con la cabecera y un aviso adaptados): los
+  cambios que se hagan allí hay que traerlos a mano.
+- **Solo con `sudo`**: `root:root` y modo 744 (los demás pueden leerlo, no ejecutarlo). Con
+  `bash tpm-setup` lo para la comprobación del propio script.
+  `setup-pin` sigue en 755: se relanza con `sudo` si hace falta.
+- Necesita `tpm2-tools`, en `extra_packages`; si no está, el script lo dice y termina.

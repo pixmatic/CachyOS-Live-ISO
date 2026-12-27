@@ -136,7 +136,7 @@ Notas:
   paquetes que necesita en el live (`packages.add`: `arch-install-scripts`,
   `chwd`, `jq`, `dialog`, `sbsigntools` y las herramientas de disco). Lleva
   también `db.luks` y `db.pem` (`secureboot.list`), el desbloqueo de la raíz con PIN o
-  llave (`unlock-root`, decisiones §19), su tema de Plymouth (§24), `setup-pin` (§20) y el hook que firma la UKI
+  llave (`unlock-root`, decisiones §19), su tema de Plymouth (§24), `setup-pin` (§20), `tpm-setup` (§25) y el hook que firma la UKI
   ([decisiones.md §18](decisiones.md#18-secure-boot-con-claves-propias-2026-12-26)):
   **la ISO no se publica**.
 - **`profiles/cli`** (incluye `installer` y `secureboot`): live de consola mínimo.
