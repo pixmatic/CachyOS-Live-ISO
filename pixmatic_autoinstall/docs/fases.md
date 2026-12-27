@@ -65,6 +65,40 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       [sistema-resultante-hyprland.md](sistema-resultante-hyprland.md).
 - [x] Decidido: **no aplicar Omarchy**; escenario A + aplicaciones y tema
       visual de Omarchy (2026-11-16).
+- [x] Aplicaciones básicas (2026-12-27, decisiones §8): Firefox, Chromium,
+      Dolphin, COSMIC Files, Insync, utilidades de consola y
+      `gaming_packages`.
+- [x] Utilidades del ecosistema de Hyprland, en su propio grupo (2026-12-27,
+      decisiones §8).
+- [ ] Ecosistema de Hyprland: arranque (`hyprpolkitagent`, `hyprpaper`,
+      `hyprsunset`), configuración (`hyprlock`, `hyprpaper`) y atajos
+      (`hyprlock`, `hyprshot`).
+- [ ] `pam_pixmatic` con `hyprpolkitagent` (decisiones §17): un espacio como
+      «usar llave», y no pasar del PIN a la llave tras un fallo. Hasta
+      entonces, polkit con el PIN.
+- [ ] Almacén de claves (`org.freedesktop.secrets`) para VS Code, Chromium y
+      `github-cli`: elegir entre `kwallet` (ya llega como dependencia) y
+      `gnome-keyring`, comprobar que las aplicaciones lo detectan en Hyprland
+      y decidir cómo se desbloquea: con autologin y sin contraseña (decisiones
+      §17), PAM no puede abrirlo al iniciar sesión.
+- [ ] Portapapeles: arrancar `copyq` con la sesión, atajo para el historial y
+      excluir a Keyguard. Aviso sonoro al copiar o cortar (el usuario), p. ej.
+      `wl-paste --watch pw-play /usr/share/sounds/freedesktop/stereo/message.oga`.
+- [ ] Virtualización: activar libvirt, permisos del usuario (grupo `libvirt`) y
+      red por defecto de las VM; comprobar Podman sin root y Distrobox.
+- [ ] Ollama: activar o no su servicio, contexto (`OLLAMA_CONTEXT_LENGTH`) y
+      subvolumen propio para `/var/lib/ollama` (está en `@`: los modelos
+      entrarían en los snapshots).
+- [ ] Elegir gestor de archivos: Dolphin o COSMIC Files (el usuario).
+- [ ] Probar `aur_packages` en una instalación, y Keyguard con el PIN por polkit
+      (decisiones §21; necesita `hyprpolkitagent` en marcha).
+- [ ] Elegir visor de imágenes: `qimgv-git` o `cosmic-viewer` (el usuario); si
+      ninguno convence, empaquetar XnView MP.
+- [ ] Elegir terminal: `alacritty` o `cosmic-terminal` (el usuario).
+- [ ] Elegir reproductor de vídeo: `mpv` con `mpv-uosc` o `mpc-qt` (el
+      usuario), y configurarlo para calidad de imagen. `mpv-uosc` no se
+      carga solo: instala en `/usr/share/mpv`, y mpv solo mira `/etc/mpv` y
+      `~/.config/mpv`; hay que enlazar ahí el script y sus fuentes.
 - [ ] Lista de aplicaciones de Omarchy a añadir.
 - [ ] Auditar el tema visual (Tokyo Night, `default/themed/*.tpl`,
       `config/hypr/looknfeel.lua`, Quickshell) y decidir cómo aplicarlo sin
@@ -308,6 +342,7 @@ como hechas una a una.
 
 ## Fase 6: restauración de la configuración
 
+- [x] Paquetes `chezmoi` y `etckeeper` instalados (2026-12-27).
 - [ ] `/etc` con **etckeeper** (repositorio git de `/etc`). No debe
       devolver un `shadow` con contraseñas ni un `system-auth` anterior a la
       Fase 5b.

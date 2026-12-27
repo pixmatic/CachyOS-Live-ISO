@@ -68,6 +68,10 @@ xkbmap="$(cfg xkbmap)"
 console_keymap="$(cfg console_keymap "${xkbmap}")"
 timezone="$(cfg timezone)"
 mapfile -t extra_pkgs < <(jq -r '.extra_packages // [] | .[]' <<< "${json}")
+# Van a una URL y a una ruta: solo caracteres de nombre de paquete
+jq -e '.aur_packages // [] | type == "array" and all(.[]; type == "string" and test("^[a-z0-9@_+][a-z0-9@._+-]*$"))' \
+    <<< "${json}" > /dev/null || { echo "ERROR: aur_packages: expected an array of package names" >&2; exit 1; }
+mapfile -t aur_pkgs < <(jq -r '.aur_packages // [] | .[]' <<< "${json}")
 gaming_packages="$(cfg gaming_packages false)"
 [[ ${gaming_packages} == true || ${gaming_packages} == false ]] \
     || { echo "ERROR: gaming_packages: expected true or false" >&2; exit 1; }
@@ -213,6 +217,35 @@ WantedBy=local-fs.target
 EOF
     # equivalente a systemctl enable
     ln -sf "../${unit}" "${mnt}/etc/systemd/system/local-fs.target.wants/${unit}"
+}
+
+# Construye e instala un paquete del AUR en el target (decisiones §21). Sin
+# paru: llamaría a sudo, que aquí no puede autenticar a nadie. makepkg corre
+# como el usuario (no admite root) y pacman, como root. Las dependencias que
+# falten salen de los repos; si están en el AUR, falla. Se llama desde un
+# "if", que desactiva set -e: cada paso comprueba su resultado.
+aur_install() {  # <pkgbase>
+    local dir="/var/tmp/pixmatic-aur/$1" deps missing=() files
+    local as_user=(in_target runuser -u "${username}" --
+                   env -C "${dir}" HOME="/home/${username}" PKGDEST="${dir}")
+    in_target install -d -o "${username}" -g "${username}" "${dir}" || return 1
+    "${as_user[@]}" bash -c 'set -o pipefail
+        curl -sSfL --retry 5 --retry-all-errors --retry-delay 3 "$1" | tar xz --strip-components=1' \
+        _ "https://aur.archlinux.org/cgit/aur.git/snapshot/$1.tar.gz" || return 1
+    mapfile -t deps < <(sed -nE 's/^[[:space:]]*(make)?depends(_x86_64)? = //p' "${mnt}${dir}/.SRCINFO")
+    if (( ${#deps[@]} )); then
+        # pacman -T lista las que faltan (y entonces sale con 127)
+        mapfile -t missing < <(in_target pacman -T "${deps[@]}" || true)
+    fi
+    if (( ${#missing[@]} )); then
+        in_target pacman -S --noconfirm --asdeps "${missing[@]}" || return 1
+    fi
+    # Con límite: una descarga parada no debe colgar la instalación
+    "${as_user[@]}" timeout 90m makepkg --noconfirm --nocheck || return 1
+    mapfile -t files < <(find "${mnt}${dir}" -maxdepth 1 -name '*.pkg.tar*' \
+        ! -name '*.sig' ! -name '*-debug-*' -printf "${dir}/%f\n")
+    (( ${#files[@]} )) || return 1
+    in_target pacman -U --noconfirm "${files[@]}" || return 1
 }
 
 # --- 0. Comprobaciones (antes de tocar nada) ----------------------------------
@@ -721,6 +754,18 @@ if [[ ${gaming_packages} == true ]] && ! in_target pacman -Dk; then
     echo "WARNING: chwd did not install a Vulkan driver for the gaming packages (see above)"
 fi
 
+# Paquetes del AUR (aur_packages, decisiones §21). No son imprescindibles: si
+# uno falla (AUR o web del autor caídos, receta rota), se avisa y se sigue.
+aur_failed=()
+for pkg in "${aur_pkgs[@]}"; do
+    step "Installing ${pkg} from the AUR"
+    if ! aur_install "${pkg}"; then
+        aur_failed+=("${pkg}")
+        echo "WARNING: could not install ${pkg} from the AUR"
+    fi
+done
+rm -rf "${mnt}/var/tmp/pixmatic-aur"
+
 # --- 10. Arranque: UKI en la ESP (decisiones §9 y §15) -----------------------
 
 step "Checking the UKI"
@@ -766,5 +811,8 @@ cp "${log}" "${mnt}/var/log/pixmatic-install.log"   # para depurar (versión de 
 umount -R "${mnt}"
 cryptsetup close "${mapper}"
 rm -rf "${work}"
+
+(( ${#aur_failed[@]} == 0 )) \
+    || echo "WARNING: not installed: ${aur_failed[*]} (on the new system: paru -S ${aur_failed[*]})"
 
 step "Installation finished"

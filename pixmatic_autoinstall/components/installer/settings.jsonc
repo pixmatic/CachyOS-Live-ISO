@@ -112,11 +112,14 @@
     // a true solo lo imprescindible (firmware, una fuente, micro con cachyos-micro-settings, Hyprland y alacritty) y,
     // para el uso del equipo (multimedia y juegos, 2026-11-22), audio con
     // PipeWire, códecs de GStreamer, Bluetooth (mandos), fuentes de emoji,
-    // CJK y Liberation, y xdg-utils/xdg-user-dirs; lo demás, a false: es una
+    // CJK y Liberation, y xdg-utils/xdg-user-dirs. Aplicaciones básicas
+    // (2026-12-27): firefox en español, dolphin, git, openssh, unzip, rsync,
+    // btop y ripgrep. Lo demás, a false: es una
     // desviación deliberada respecto a Calamares, que los preselecciona
     // (decisiones §8). Estas listas replican las de Calamares: lo que no esté
-    // en ellas va en extra_packages. Excepción, por ser paquete del sistema:
-    // "Snapper" (cachyos-snapper-support).
+    // en ellas va en extra_packages. Excepciones: "Snapper"
+    // (cachyos-snapper-support), por ser paquete del sistema, y "Hyprland
+    // ecosystem", a petición del usuario.
     // Sin "cachyos-fish-config" se instala fish (la shell del usuario); sin
     // "plymouth", el initramfs se genera sin su hook. Los servicios de
     // Calamares se activan solo si su paquete está instalado: con "ufw", el
@@ -140,7 +143,7 @@
         },
         "Base-devel + Common packages": {
             "Network": {
-                "dnsmasq": false,
+                "dnsmasq": true,
                 // No es un paquete: pacman instala bind, que lo provee.
                 "dnsutils": false,
                 "ethtool": false,
@@ -197,8 +200,8 @@
                 "nfs-utils": false,
                 "nilfs-utils": false,
                 "smartmontools": false,
-                "unrar": false,
-                "unzip": false
+                "unrar": true,
+                "unzip": true
             },
             "fonts": {
                 "awesome-terminal-fonts": false,
@@ -244,10 +247,10 @@
             },
             "Some applications selection": {
                 "alacritty": true,
-                "btop": false,
+                "btop": true,
                 "duf": false,
                 "fsarchiver": false,
-                "git": false,
+                "git": true,
                 "glances": false,
                 "hwinfo": false,
                 "meld": false,
@@ -256,13 +259,13 @@
                 "pv": false,
                 "python-defusedxml": false,
                 "python-packaging": false,
-                "rsync": false,
+                "rsync": true,
                 "wget": false,
-                "ripgrep": false,
-                "micro": false,
+                "ripgrep": true,
+                "micro": true,
                 "nano": false,
                 "vim": false,
-                "openssh": false
+                "openssh": true
             }
         },
         "Plymouth": {
@@ -270,12 +273,12 @@
             "cachyos-plymouth-bootanimation": false,
             "cachyos-plymouth-theme": false
         },
-        // Escritorio. A false en el sistema mínimo.
+        // Escritorio.
         "Firefox and language package": {
-            "firefox": false,
+            "firefox": true,
             // Calamares añade firefox-i18n-$LOCALE; que $LOCALE sea es-es está
             // pendiente de confirmar.
-            "firefox-i18n-es-es": false
+            "firefox-i18n-es-es": true
         },
         // Escritorio. Desviación (decisiones §7): sin Noctalia
         // (cachyos-hypr-noctalia) ni SDDM ni ningún otro greeter: el usuario
@@ -287,10 +290,41 @@
         // aplicaciones y tema de Omarchy.
         "Hyprland": {
             "hyprland": true,
-            "dolphin": false,
+            "dolphin": true,
             "kitty": false,
             "sddm": false,
             "cachyos-hypr-noctalia": false
+        },
+        // No es de Calamares (excepción pedida por el usuario, decisiones §8):
+        // utilidades del ecosistema de Hyprland. Aquí solo se instalan: el
+        // script no las arranca, configura ni les pone atajos (pendiente de la
+        // Fase 3). hyprlauncher ya tiene SUPER+R en la config de ejemplo.
+        "Hyprland ecosystem": {
+            // Lanzador de aplicaciones.
+            "hyprlauncher": true,
+            // Compartir pantalla y ventanas.
+            "xdg-desktop-portal-hyprland": true,
+            // Ventana de autenticación de polkit. Con PIN del TPM inscrito, no
+            // deja elegir la llave FIDO2 (decisiones §17).
+            "hyprpolkitagent": true,
+            // Bloqueo de pantalla.
+            "hyprlock": true,
+            // Acciones por inactividad (bloquear, apagar pantalla, suspender).
+            "hypridle": false,
+            // Capturas de pantalla (de terceros; usa grim y slurp).
+            "hyprshot": true,
+            // Fondo de pantalla propio.
+            "hyprpaper": true,
+            // Control gráfico de PipeWire.
+            "hyprpwcenter": true,
+            // Cierre ordenado de las aplicaciones al salir.
+            "hyprshutdown": true,
+            // Filtro de luz azul.
+            "hyprsunset": true,
+            // Selector de color.
+            "hyprpicker": false,
+            // Gestor de plugins (los compila).
+            "hyprpm": false
         },
         // Opcional en Calamares, sin system-config-printer (gráfico). Con cups se
         // activa cups.service, como Calamares.
@@ -342,13 +376,100 @@
     // pulsar Intro): la fuente nerd de goverlay sale
     // otf-atkinsonhyperlegiblemono-nerd, salvo que ya haya otra instalada.
     // Valores: true | false. Por defecto: false.
-    "gaming_packages": false,
+    "gaming_packages": true,
+
+    // Paquetes del AUR (decisiones §21): al final de la instalación se baja la
+    // receta, makepkg construye el paquete como el usuario y pacman lo instala.
+    // Se ejecuta la receta que haya en ese momento, sin que nadie la revise:
+    // solo paquetes de confianza. Si uno falla, se avisa y se sigue sin él. Sus
+    // dependencias tienen que estar en los repos. Después se actualizan con
+    // "paru -Syu", no con pacman.
+    // keyguard-bin: cliente de Bitwarden; lo mantiene el autor del programa.
+    // lmstudio-bin: LM Studio, modelos de IA locales; receta de un usuario.
+    // Valores: array de nombres (pkgbase del AUR). Por defecto: [].
+    "aur_packages": ["keyguard-bin", "lmstudio-bin"],
 
     // Paquetes adicionales, dentro del pacstrap único. Solo de los repos del
     // pacman.conf de la instalación (CachyOS, Arch y [chaotic-aur]; no el
-    // AUR); se validan antes de borrar el disco.
+    // AUR); se validan antes de borrar el disco. Motivos: decisiones §8. Los
+    // que Calamares tiene en sus grupos van en additional_packages. Aquí solo
+    // se instalan: ni se configuran ni se activan sus servicios.
     // Valores: array de nombres de paquete. Por defecto: [].
-    // polkit: sin él, logind no deja a Hyprland cambiar de consola
-    // (Ctrl+Alt+F2), decisiones §7.
-    "extra_packages": ["polkit"]
+    "extra_packages": [
+        // Sistema. polkit: sin él, logind no deja a Hyprland cambiar de consola
+        // (Ctrl+Alt+F2), decisiones §7. playerctl: lo usan las teclas de
+        // reproducción en la config de ejemplo de Hyprland.
+        "polkit", "playerctl",
+
+        // Navegadores (firefox va en su grupo).
+        "chromium",
+
+        // Gestor de archivos, a prueba frente a dolphin (en su grupo), y
+        // compresor integrado en dolphin (RAR, con unrar, en su grupo).
+        "cosmic-files", "ark",
+
+        // Terminal, a prueba frente a alacritty (en su grupo).
+        "cosmic-terminal",
+
+        // Monitor del sistema.
+        "cosmic-monitor",
+
+        // Portapapeles: historial.
+        "copyq",
+
+        // Contraseñas: keyguard-bin, en aur_packages.
+
+        // Editores gráficos. visual-studio-code-bin es el de Microsoft; este y
+        // notepadnext, de [chaotic-aur].
+        "notepadnext", "cosmic-text-editor", "visual-studio-code-bin",
+
+        // Vídeo, a prueba: mpv con la interfaz mpv-uosc, o mpc-qt (estos dos,
+        // de [chaotic-aur]).
+        "mpv", "mpv-uosc", "mpc-qt",
+
+        // Imágenes, a prueba: qimgv-git (de [chaotic-aur]; la estable no está
+        // en los repos) o cosmic-viewer.
+        "qimgv-git", "cosmic-viewer",
+
+        // Formatos de imagen en las aplicaciones Qt 6 (también dolphin): AVIF,
+        // JPEG XL y, con libheif y libraw (opcionales suyas), HEIC y RAW.
+        "kimageformats", "libheif", "libraw",
+
+        // PDF.
+        "okular",
+
+        // Calculadora.
+        "qalculate-qt",
+
+        // Música: descarga Spotify en el $HOME al abrirlo por primera vez.
+        "spotify-launcher",
+
+        // Nube (de [chaotic-aur]).
+        "insync",
+
+        // Desarrollo, y paquetes del AUR en el sistema instalado (paru).
+        "github-cli", "paru",
+
+        // Configuración personal; restaurar los repositorios es de la Fase 6.
+        "chezmoi", "etckeeper",
+
+        // IA: de Anthropic y de Google, de consola y gráficas.
+        "claude-code", "claude-desktop",
+        "antigravity-cli", "antigravity",
+
+        // IA local en la GPU con Vulkan (trae ollama; LM Studio, en
+        // aur_packages). Su servicio no se activa: sudo systemctl enable --now
+        // ollama.
+        "ollama-vulkan",
+
+        // Máquinas virtuales. swtpm: TPM virtual; la red de las VM usa dnsmasq
+        // (en su grupo).
+        "virt-manager", "qemu-desktop", "libvirt", "swtpm",
+
+        // Contenedores.
+        "podman", "podman-desktop", "podman-compose",
+
+        // Otras distribuciones en contenedores.
+        "distrobox", "distroshelf"
+    ]
 }
