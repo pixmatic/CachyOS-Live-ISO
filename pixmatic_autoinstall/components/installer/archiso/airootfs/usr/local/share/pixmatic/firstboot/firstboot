@@ -104,6 +104,9 @@ if installed etckeeper; then
     git -C /etc config user.name etckeeper
     git -C /etc config user.email root@localhost
     record "pixmatic: installed system"
+    # Commit de lo pendiente 15 min después de cada arranque, y luego cada día
+    enable_unit etckeeper.timer
+    record "pixmatic: etckeeper"
 fi
 
 for module in "${dir}"/modules/*.sh; do

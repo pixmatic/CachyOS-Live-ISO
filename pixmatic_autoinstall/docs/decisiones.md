@@ -1654,6 +1654,11 @@ y va haciendo commits en las distintas fases: queda registrado
 qué cambia cada paso, también lo que escriben los comandos. Restaurar el historial de otra
 instalación traería su `shadow`, `machine-id`, claves de host SSH o PAM.
 
+**`etckeeper.timer`, habilitado** (el usuario, 2026-12-27), tras el commit inicial: los
+hooks de pacman solo hacen commit en las transacciones que tocan `/etc`, y las ediciones a
+mano quedarían pendientes hasta la siguiente. El del paquete ya sirve tal cual: 15 minutos
+después de cada arranque y luego cada 24 h, y solo si hay cambios.
+
 ## 23. Reglas para configurar aplicaciones (2026-12-27)
 
 Reglas del usuario para el script de primer arranque (§22). Valen para cualquier
