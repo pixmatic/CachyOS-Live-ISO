@@ -352,6 +352,8 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
 - [x] Instalador: un fallo del AUR detiene la instalación, tras tres intentos, y el log
       queda en el disco también si falla (2026-12-27). Falta probarlo en una instalación.
 - [x] `setup-pin` al empezar, sin volver a pedir la llave (2026-12-27).
+- [x] El instalador borra el PIN del TPM anterior: el primer arranque pide siempre una
+      llave y pone un PIN nuevo (2026-12-28). Falta probarlo en una instalación.
 - [x] El instalador copia `settings.jsonc` al sistema y habilita la unidad (2026-12-27).
 - [x] Movido al script lo acordado, incluida la activación de Hyprland (2026-12-27).
 - [x] Probado (2026-12-27): script completo en un contenedor con una copia del sistema

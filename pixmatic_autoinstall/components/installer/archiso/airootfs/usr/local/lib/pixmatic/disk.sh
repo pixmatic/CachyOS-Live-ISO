@@ -2,8 +2,9 @@
 #
 # Disco del sistema instalado (decisiones §12): preparado aparte, una sola
 # vez, por un script externo (GPT con ESP y raíz LUKS2 con sus métodos de
-# desbloqueo). Ni el instalador ni el rescate particionan ni tocan la
-# cabecera LUKS: el instalador solo formatea la ESP y el contenido del LUKS.
+# desbloqueo). Ni el instalador ni el rescate particionan. El instalador solo
+# formatea la ESP y el contenido del LUKS, y borra de la cabecera LUKS el PIN
+# del TPM anterior; el rescate no toca la cabecera.
 # Lo usan pixmatic-install, pixmatic-rescue y pixmatic-menu. Se carga con
 # ".", no se ejecuta.
 

@@ -17,10 +17,11 @@
 # /usr/local/lib/pixmatic/disk.sh, preparado
 # antes y una sola vez por un script externo (GPT con ESP y raíz LUKS2
 # desbloqueable con TPM2 + PIN o llaves FIDO2). El
-# instalador no particiona ni toca la cabecera LUKS: comprueba que el disco
-# está preparado, pide el PIN del TPM para abrir el LUKS y una llave para la
-# clave de Secure Boot (las únicas intervenciones), y formatea la ESP y el
-# contenido del LUKS, con discard antes de cada formateo.
+# instalador no particiona y, de la cabecera LUKS, solo borra el PIN del TPM
+# anterior, al final (decisiones §22): comprueba que el disco está preparado,
+# pide el PIN del TPM para abrir el LUKS y una llave para la clave de Secure
+# Boot (las únicas intervenciones), y formatea la ESP y el contenido del LUKS,
+# con discard antes de cada formateo.
 #
 # Uso: pixmatic-install    ¡FORMATEA LA ESP Y EL LUKS DEL DISCO sin preguntar!
 #   Lo ejecuta pixmatic-menu (el menú del live) tras confirmar el
@@ -274,6 +275,14 @@ disk="$(pixmatic_find_disk)"
 pixmatic_disk_check "${disk}"
 esp="${pixmatic_esp}"
 luks="${pixmatic_luks}"
+luks_tokens() {  # <tipo>: cuántos hay en la cabecera
+    cryptsetup luksDump --dump-json-metadata "${luks}" \
+        | jq --arg t "$1" '[.tokens[] | select(.type == $t)] | length'
+}
+# Al final se borra el PIN del TPM (decisiones §22): sin llaves inscritas, el
+# disco podría quedar sin forma de abrirse
+n="$(luks_tokens systemd-fido2)"
+(( n > 0 )) || die "${luks} has no FIDO2 key enrolled; nothing has been written to ${disk}"
 curl -sf --retry 5 --retry-all-errors --retry-delay 3 -o /dev/null https://cachyos.org \
     || die "No network connection"
 
@@ -406,7 +415,7 @@ fi
 installs() { [[ ${resolved} == *" $1 "* ]]; }
 
 # --- 4. Formateo: ESP y btrfs en el LUKS (decisiones §4 y §12) --------------
-# Solo se formatea: la tabla de particiones y la cabecera LUKS no se tocan.
+# Solo se formatea: la tabla de particiones y la cabecera LUKS no se tocan aquí.
 # Antes de cada formateo, discard de toda la partición o volumen: el SSD
 # libera lo que había (TRIM; a través de dm-crypt gracias a allow-discards).
 # Sin "|| true": sin discard, el instalador se detiene.
@@ -688,6 +697,15 @@ install -Dm644 /usr/local/lib/pixmatic/settings.sh "${mnt}/usr/local/lib/pixmati
 install -Dm755 "${firstboot}/firstboot" "${mnt}/usr/local/lib/pixmatic/firstboot/firstboot"
 install -Dm644 -t "${mnt}/usr/local/lib/pixmatic/firstboot/modules" "${firstboot}"/modules/*.sh
 install -Dm644 -t "${mnt}/etc/systemd/system" "${firstboot}/pixmatic-firstboot.service"
+# El PIN del TPM de la instalación anterior se borra: así el primer arranque pide
+# siempre una llave y pone un PIN nuevo. Al final, para conservarlo si algo falla
+# antes. Que hay llaves inscritas se ha comprobado al empezar.
+n="$(luks_tokens systemd-tpm2)"
+if (( n > 0 )); then
+    systemd-cryptenroll --wipe-slot=tpm2 "${luks}"
+    n="$(luks_tokens systemd-tpm2)"
+    (( n == 0 )) || die "the old TPM2 PIN is still enrolled in ${luks}"
+fi
 systemctl --root="${mnt}" enable pixmatic-firstboot.service
 # Instantánea de instalación (Cal §32, NCI): como
 # gucc::fs::create_btrfs_installation_snapshot (gucc/src/btrfs.cpp:123-142)

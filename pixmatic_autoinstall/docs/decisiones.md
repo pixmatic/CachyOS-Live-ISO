@@ -991,9 +991,9 @@ como estaba planteada.
   métodos de desbloqueo **TPM2 + PIN sin PCRs**, llaves **FIDO2**
   (YubiKeys) y **clave de recuperación** (solo se muestra; ninguna frase).
   Ese script se trabaja en su propio proyecto, no aquí.
-- **Reinstalar solo formatea**: el instalador no particiona ni toca la
-  cabecera LUKS. Se conservan los PARTUUID (ESP y raíz) y el UUID del LUKS,
-  así que la entrada de rEFInd y la entrada UEFI siguen valiendo entre
+- **Reinstalar solo formatea**: el instalador no particiona y, de la cabecera
+  LUKS, solo borra el PIN del TPM (desde el 2026-12-28, §22). Se conservan los
+  PARTUUID (ESP y raíz) y el UUID del LUKS, así que la entrada de rEFInd y la entrada UEFI siguen valiendo entre
   reinstalaciones.
 - **Disco de destino** (sustituido por §16: se busca por GUID, sin `.env`):
   `PIXMATIC_DISK` de `pixmatic_autoinstall/.env`,
@@ -1268,9 +1268,10 @@ abren el disco (§12): no hay un segundo registro.
 - **Cuentas bloqueadas (`!`), no con contraseña vacía**: el `pam_unix` de
   Arch lleva `nullok`. Desaparecen `user_pass` y `root_pass` de
   `settings.jsonc`, y con ellas el problema de no publicarlas.
-- **Reinstalar no exige volver a inscribir nada**: el instalador no toca la
-  cabecera. Hay que hacerlo si se rehace el LUKS2, tras un *TPM clear* (`setup-pin`, §20) o
-  si se restablece una llave.
+- **Reinstalar no exige volver a inscribir las llaves**: el instalador no las toca.
+  El PIN sí se pone de nuevo, en el primer arranque (§22). Además, hay que volver a
+  inscribir: todo, si se rehace el LUKS2; el PIN, tras un *TPM clear* (`setup-pin`, §20);
+  y una llave, si se restablece.
 
 Qué cambia el instalador en el sistema: instala el paquete, pone el usuario en
 `/etc/pixmatic/auth.conf`, activa `pixmatic-auth.socket`, sustituye el bloque
@@ -1616,8 +1617,16 @@ teclado, etc.
 - **Unidad propia** `oneshot`, en tty1, con `Before=getty@tty1.service` para que el
   `login:` no se mezcle con la salida. No espera a la red: ningún módulo la usa todavía;
   el que la necesite tendrá que esperarla.
-- **Primero, `setup-pin`** (el usuario), lo único interactivo. Si el disco se ha abierto
-  con el PIN, ya hay uno y funciona (la cabecera LUKS2 no cambia al reinstalar): se deja.
+- **Primero, `setup-pin`** (el usuario), lo único interactivo. Se ejecuta siempre:
+  el PIN es nuevo en cada instalación.
+- **El instalador borra el PIN anterior** (el usuario, 2026-12-28; antes, si seguía
+  valiendo, se podía abrir con él el primer arranque y se conservaba). Sin PIN en la
+  cabecera, `unlock-root` pide directamente una llave (§19), sin cambios. Lo hace con
+  `systemd-cryptenroll --wipe-slot=tpm2`, justo antes de habilitar la unidad: si la
+  instalación falla antes, el PIN sigue valiendo. Exige que haya alguna llave FIDO2
+  inscrita (se comprueba al empezar, antes de formatear) y comprueba después que no queda ningún token `systemd-tpm2`. No cambian las llaves, la
+  clave de recuperación ni la clave maestra. Hasta que `setup-pin` pone el nuevo, solo se
+  entra con una llave (o la clave de recuperación), también en el live.
 - **La llave, una sola vez.** Solo en el primer arranque, `unlock-root` abre el disco con
   `link-volume-key=`, que deja la clave del volumen en el llavero del kernel de root.
   `setup-pin` crea con ella una ranura temporal aleatoria para `systemd-cryptenroll` (no

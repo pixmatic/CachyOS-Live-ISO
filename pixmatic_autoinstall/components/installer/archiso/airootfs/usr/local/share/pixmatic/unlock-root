@@ -175,7 +175,7 @@ read_pin() {
     [ -n "${event}" ]
 }
 
-# /run pasa al sistema: el primer arranque mira cómo se ha abierto el disco
+# /run pasa al sistema: queda anotado cómo se ha abierto el disco, para diagnóstico
 opened() {
     [ -z "${alert_pid}" ] || kill "${alert_pid}" 2> /dev/null
     ui opened

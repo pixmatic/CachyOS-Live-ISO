@@ -3,8 +3,7 @@
 # pixmatic-firstboot: configura el sistema en el primer arranque (decisiones §22
 # y §23). Lo lanza pixmatic-firstboot.service en tty1, una sola vez.
 #
-#   1. setup-pin: el PIN del disco, si se ha desbloqueado con una llave. Es lo
-#      único interactivo.
+#   1. setup-pin: el PIN del disco, siempre nuevo. Es lo único interactivo.
 #   2. modules/*.sh, por orden: un módulo por aplicación, y tras cada uno, un
 #      commit de etckeeper con su nombre.
 #   3. UKI nueva, inicio de sesión automático (que activa Hyprland), instantánea
@@ -84,14 +83,8 @@ home="$(getent passwd "${username}" | cut -d: -f6)"
 # --- 1. PIN del disco ---------------------------------------------------------
 
 step "Disk PIN"
-# unlock-root anota en /run cómo ha abierto el disco. Con el PIN, ya hay uno y
-# funciona (la cabecera LUKS2 no cambia al reinstalar): no se toca.
-method="$(cat /run/pixmatic-unlock 2> /dev/null || true)"
-if [[ ${method} == pin ]]; then
-    echo "The disk was unlocked with its PIN: keeping it"
-else
-    setup-pin
-fi
+# El instalador ha borrado el PIN anterior: el disco se ha abierto con una llave
+setup-pin
 # El próximo initramfs ya no deja la clave del disco en el llavero
 rm "${flag}"
 

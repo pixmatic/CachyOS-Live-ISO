@@ -144,7 +144,8 @@ del disco:
 
   ${disk}  $(lsblk -dno SIZE,MODEL "${disk}" | sed "s/^ *//")
 
-La tabla de particiones y la cabecera LUKS no se tocan.
+La tabla de particiones no se toca. De la cabecera LUKS solo se borra el PIN
+del TPM: el primer arranque pedirá una llave FIDO2 y un PIN nuevo.
 
 ${parts}
 
