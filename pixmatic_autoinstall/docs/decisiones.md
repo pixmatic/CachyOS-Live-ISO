@@ -1547,3 +1547,114 @@ Clave `aur_packages` de `settings.jsonc`: array de *pkgbase*, vacío por defecto
   incluirlo ya construido en la ISO.
 - Probada la función sin root ni instalar: `keyguard-bin` 3.15.0 se construye, y un
   paquete inexistente falla sin cortar el resto. Falta en una instalación.
+
+## 22. Script de primer arranque (2026-12-27)
+
+Decisión del usuario, **sin implementar**: el instalador configura lo mínimo
+imprescindible y el resto lo hace un script en el primer arranque, lanzado por systemd,
+visible en pantalla y antes del entorno gráfico. Si falla, se queda ahí: se arregla el
+instalador y se repite la instalación.
+
+### Reparto
+
+Criterio: en el instalador, lo necesario para arrancar, descifrar, tener red y poder
+entrar a diagnosticar, y lo que solo existe en el live.
+
+| Se queda en el instalador | Motivo |
+|---|---|
+| Formateo, subvolúmenes y unidades `.mount` | sin esto no hay sistema |
+| HOOKS, cmdline, preset, clave `db`, hook de firma y `pixmatic-unlock` | van en la UKI, o la generan, en el `pacstrap` |
+| `machine-id` | sin él, systemd lo trata como primer arranque: aplica *presets* y puede lanzar `systemd-firstboot` |
+| `pacman.conf` y mirrorlists | los usan `chwd` y el AUR en la instalación |
+| Bloqueo de contraseñas | Arch trae a root sin contraseña |
+| Usuario, `sudo` de `wheel`, `pixmatic-auth` y PAM | poder entrar por otra tty si el script falla |
+| Red (`networkd`, `resolved`, `resolv.conf`) | la necesita el script |
+| `chwd` | instala paquetes y puede regenerar la UKI |
+| Instantánea inicial de snapper | estado previo al script; habrá otra al terminar este con éxito |
+| Copia de `setup-pin` | sale de la ISO; se ejecuta a mano |
+| Plymouth y conexiones de NetworkManager (hoy inactivos) | uno va en el initramfs; las otras vienen del live |
+
+| Pasa al script |
+|---|
+| Locales, zona horaria, reloj y teclado de consola (`vconsole.conf`) y de X11 |
+| Hostname y `hosts` |
+| `avahi-daemon`, `systemd-timesyncd`, `fstrim.timer`, `bluetooth` y `sshd` con su drop-in |
+| `hyprland.lua` (terminal y teclado), autologin en tty1 y lanzamiento de Hyprland desde fish |
+| ufw, sddm y CUPS (hoy inactivos) |
+| Lo instalado sin configurar: libvirt, Ollama, hyprpaper, etckeeper, chezmoi… |
+
+El instalador tendrá que copiar `settings.jsonc` al sistema: el script lee de ahí locale,
+teclado, etc.
+
+### Funcionamiento
+
+- **Con las herramientas de systemd** (`hostnamectl`, `localectl`, `timedatectl`), en
+  lugar de escribir los ficheros a mano (el usuario): necesitan el sistema arrancado, así
+  que no valen en el `chroot`. `localectl set-keymap` pone a la vez el teclado de consola
+  y el de X11. `systemd-localed` trae soporte para `locale-gen`; por comprobar si basta
+  con `localectl set-locale`.
+- **`vconsole.conf` también en el script** (el usuario): los PIN no llevan caracteres
+  especiales, así que no importa que el initramfs del primer arranque use el teclado
+  `us` (el hook `sd-vconsole` solo avisa si falta el fichero). El script regenera la UKI
+  (`mkinitcpio -P`, que la firma) antes de reiniciar: si no, el teclado del initramfs
+  pasaría a `es` más tarde, con la siguiente actualización del kernel.
+- **Hyprland no se bloquea: no se activa.** El instalador deja de escribir
+  `getty@tty1.service.d/autologin.conf` y `conf.d/pixmatic-hyprland.fish`; los crea el
+  script al final. Descartado añadir `Requires=` a `getty@tty1`: no se tocan otras
+  unidades por algo que se ejecuta una vez (el usuario).
+- **Siempre termina con un reinicio**, así que habilita servicios pero no los inicia. Si
+  un paso necesita uno en marcha (p. ej. bajar modelos de Ollama), se inicia solo para
+  ese paso o se hace por ficheros. El reinicio obliga a desbloquear el disco otra vez.
+- **Unidad propia** `oneshot`, en tty1, con `Before=getty@tty1.service` para que el
+  `login:` no se mezcle con la salida, y `Wants=`/`After=network-online.target`.
+- **Si falla, el script no sale**: muestra el error y espera; al salir entraría getty y
+  podría borrarlo. Se diagnostica entrando por tty2 con el PIN o una llave.
+- **Si termina bien**: activa Hyprland, se deshabilita y reinicia, en ese orden. Mientras
+  no se deshabilite, se repite en cada arranque.
+- Salida por `StandardOutput=tty` y log propio con `tee`, mejor que `journal+console`,
+  que escribe en `/dev/console` (por confirmar al implementarlo).
+
+### etckeeper no restaura nada
+
+Decisión del usuario; cambia el objetivo inicial de restaurar `/etc` con etckeeper. El
+script hace `etckeeper init` y va haciendo commits en las distintas fases: queda registrado
+qué cambia cada paso, también lo que escriben los comandos. Restaurar el historial de otra
+instalación traería su `shadow`, `machine-id`, claves de host SSH o PAM.
+
+## 23. Reglas para configurar aplicaciones (2026-12-27)
+
+Reglas del usuario para el script de primer arranque (§22). Valen para cualquier
+aplicación.
+
+1. **Prioridad de métodos.** Si algo se puede configurar de varias maneras, se usa la
+   primera posible de esta lista:
+   1. Comandos no interactivos.
+   2. Ficheros de configuración.
+   3. Comandos interactivos.
+   4. Copia de ficheros binarios. Excepcionalmente, antes que los comandos interactivos,
+      si estos exigen mucha interacción.
+   5. A mano, en la interfaz gráfica, tras terminar la instalación: solo cuando no haya
+      más remedio.
+2. **Configuración por ficheros.**
+   1. Se crean ficheros nuevos; los que ya existen solo se tocan si no hay más remedio.
+      En ese caso, un cambio mínimo, que se pueda repetir sin duplicarse y con
+      comprobación posterior: si no queda como se esperaba, el script falla.
+   2. Siempre bajo el paraguas de chezmoi y etckeeper:
+
+      | Ámbito | De dónde sale | Quién lo aplica | Historial |
+      |---|---|---|---|
+      | `$HOME` | repo de chezmoi | `chezmoi apply` | git de chezmoi |
+      | `/etc` | este repo | el script | etckeeper (§22) |
+      | `/usr/local` | este repo | el instalador o el script | git de este repo |
+
+   3. Siempre en `/etc` y `/home/pixmatic`; los binarios de sistema, en
+      `/usr/local/bin`, y los scripts auxiliares que no se ejecutan a mano, en
+      `/usr/local/lib/pixmatic`. Si algo tiene que ir en otro lugar (`/opt`, `/usr`,
+      `/var`), se indica expresamente. Excepción actual: `/var/lib/secureboot`, con la
+      clave privada `db`, fuera de `/etc` para que etckeeper no la versione (§18).
+   4. **Secretos**: en principio, nunca en este repo (es público), el repo de etckeeper
+      solo local (contiene `shadow` y las claves de host SSH) y en chezmoi, cifrados o
+      fuera. Se verá caso por caso.
+   5. **Ficheros que la propia aplicación reescribe**: no entran en chezmoi y, en
+      principio, no se editan: normalmente no están pensados para modificarse. Se valora
+      en cada caso cómo configurar esa aplicación.

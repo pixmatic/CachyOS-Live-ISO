@@ -340,10 +340,24 @@ como hechas una a una.
 - [ ] Probarlo (el usuario), mejor antes en una VM: PIN bueno; un fallo y PIN bueno; dos
       fallos y llave; Intro y llave; llave conectada después de Intro.
 
+## Fase 5d: script de primer arranque
+
+El instalador, lo mínimo; el resto, un script en el primer arranque que termina con un
+reinicio ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-12-27)).
+
+- [x] Diseño y reparto (2026-12-27).
+- [ ] Reglas para configurar aplicaciones (decisiones §23): en curso.
+- [ ] Unidad de systemd y script: salida en tty1, log, espera si falla; al terminar,
+      se deshabilita y reinicia.
+- [ ] El instalador copia `settings.jsonc` al sistema y habilita la unidad.
+- [ ] Mover al script lo acordado, incluida la activación de Hyprland.
+- [ ] Configurar lo que hoy solo se instala (libvirt, Ollama, hyprpaper…).
+- [ ] Probar (el usuario): instalación completa, y un fallo provocado (no arranca
+      Hyprland, el error queda en tty1 y se puede entrar por tty2).
+
 ## Fase 6: restauración de la configuración
 
 - [x] Paquetes `chezmoi` y `etckeeper` instalados (2026-12-27).
-- [ ] `/etc` con **etckeeper** (repositorio git de `/etc`). No debe
-      devolver un `shadow` con contraseñas ni un `system-auth` anterior a la
-      Fase 5b.
+- [ ] `/etc` con **etckeeper**: no restaura nada; el script de primer arranque hace
+      `init` y commits en sus distintas fases (decisiones §22).
 - [ ] `$HOME` con **chezmoi** (dotfiles).
