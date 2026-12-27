@@ -15,10 +15,34 @@ El perfil es obligatorio. El de la ISO de consola con el instalador propio es
 
 Funciona desde cualquier directorio (calcula las rutas desde su propia
 ubicación). El `buildiso.sh` de upstream ignora `pixmatic_autoinstall/`: con
-él sale la ISO oficial de escritorio. Requisitos del host: `archiso`,
-`mkinitcpio-archiso`, `squashfs-tools` y root; con perfiles que usan
-`settings.jsonc`, `jq`, y con repos x86-64-v3 (como `cli`), una CPU con
-x86-64-v3.
+él sale la ISO oficial de escritorio.
+
+### Herramientas del host
+
+Para el perfil `cli` (comprobado el 2026-12-27 en el sistema instalado, con
+`archiso` 92):
+
+```bash
+sudo pacman -S --needed archiso systemd-ukify sbsigntools \
+    base-devel git jq curl openssl mkinitcpio \
+    cryptsetup libfido2 tpm2-tss json-c pam
+```
+
+| Paquetes | Para qué | En el sistema instalado |
+|---|---|---|
+| `archiso` | `mkarchiso`; trae como dependencias `arch-install-scripts`, `squashfs-tools`, `erofs-utils`, `mtools`, `dosfstools`, `e2fsprogs`, `libisoburn` y `libarchive` | **faltaba** |
+| `systemd-ukify` | montar la UKI de la ISO | **faltaba** |
+| `sbsigntools` | `sbverify`: comprobar la firma (no hace falta con `-u`) | **faltaba** |
+| `base-devel`, `git` | `makepkg` del paquete propio `pixmatic-auth`; el repositorio | ya estaba |
+| `cryptsetup`, `libfido2`, `tpm2-tss`, `json-c`, `pam` | bibliotecas con las que se compila `pixmatic-auth`; `cryptsetup` abre además `db.luks` | ya estaba |
+| `jq`, `curl`, `openssl`, `mkinitcpio` | `settings.jsonc`, mirrorlist, clave del squashfs, `lsinitcpio` | ya estaba |
+
+- **No van en `settings.jsonc`**: en próximas instalaciones este proyecto se
+  usará dentro de Distrobox, y ahí se instalan estas herramientas.
+- `mkinitcpio-archiso` no hace falta en el host, aunque lo pida el README de
+  upstream: va en la lista de paquetes de la ISO y se usa en su chroot.
+- `grub` solo hace falta para la ISO oficial (perfil vacío), no para `cli`.
+- También: root y, con repos x86-64-v3 (como `cli`), una CPU con x86-64-v3.
 
 ### Instalador en una partición interna
 
