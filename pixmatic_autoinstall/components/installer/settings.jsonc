@@ -400,8 +400,12 @@
     "extra_packages": [
         // Sistema. polkit: sin él, logind no deja a Hyprland cambiar de consola
         // (Ctrl+Alt+F2), decisiones §7. playerctl: lo usan las teclas de
-        // reproducción en la config de ejemplo de Hyprland.
-        "polkit", "playerctl",
+        // reproducción en la config de ejemplo de Hyprland. tpm2-tools: para
+        // diagnosticar el TPM (PCR, SRK, bloqueo por fallos).
+        "polkit", "playerctl", "tpm2-tools",
+
+        // Consola: directorios en árbol.
+        "tree",
 
         // Navegadores (firefox va en su grupo).
         "chromium",
