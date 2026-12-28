@@ -1955,6 +1955,11 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
   la derecha; caducan a los 6 s, salvo las críticas. El texto se muestra sin interpretar y no
   suenan. Con un juego o un vídeo a pantalla completa esperan a que termine: por el tipo de
   contenido que declara la ventana, porque inhibe el reposo o por su clase. Sin historial.
+- **Volumen** (`VolumeOsd.qml`): una barra horizontal, centrada en la parte baja, que sale 1,5 s
+  al cambiarlo o silenciarlo. También sobre juegos y vídeos; los clics la atraviesan.
+- **Al apagar el televisor** se desconecta el HDMI y los paneles de Quickshell desaparecen sin
+  volver con la pantalla. Todos toman la pantalla de `Spaces.screen`, que los crea de nuevo.
+  Probado quitando pantallas en un Hyprland anidado.
 - **Pantalla completa al abrir**: Hyprland ignora esa petición si el teclado lo tiene un panel
   (`Window.cpp`, `WINDOW_STATE_NO_INITIAL_FOCUS`), y los juegos nacerían en ventana y sin VRR.
   El lanzador suelta el teclado al abrir algo, hasta que sale la ventana o pasan 60 s.
