@@ -63,7 +63,15 @@
     // NO IMPLEMENTADA (Fase 6). Repositorios a restaurar.
     // Valores: URL de git.
     // "etckeeper_repo": "",
-    // "chezmoi_repo": "",
+
+    // Repositorio de dotfiles: el primer arranque lo clona y lo aplica con
+    // chezmoi (decisiones §26). Las claves salen de chezmoi.luks, que el
+    // instalador abre con una llave FIDO2 (chezmoi-key.sh). Sin esta clave, no
+    // se pide la llave ni se configura el $HOME.
+    // Valores: git@github.com:<usuario>/<repo>.git
+    // Por defecto: ninguno.
+    "chezmoi_repo": "git@github.com:pixmatic/dotfiles.git",
+
     // ======================================================================
     // Sistema
     // ======================================================================

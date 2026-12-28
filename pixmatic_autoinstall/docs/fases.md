@@ -391,11 +391,12 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
   - [x] `chezmoi-key.sh`: crea la clave de `age` en `chezmoi.luks` (2026-12-28, decisiones
         §26). Probado con llaves simuladas.
   - [x] Clave creada con las tres llaves reales (el usuario) y versionada (2026-12-28).
-  - [ ] `chezmoi-key.sh deploy-key` (el usuario): clave SSH de solo lectura para clonar los
-        dotfiles. Probado con dobles.
-  - [ ] Abrir el contenedor en el instalador y ejecutar `chezmoi init --apply` en el primer arranque.
-        **Antes de la próxima instalación**: el módulo `70-hyprland.sh` ya no genera
-        `hyprland.lua` (2026-12-28).
+  - [x] Clave SSH de solo lectura para clonar los dotfiles, en el mismo contenedor
+        (2026-12-28).
+  - [x] El instalador abre el contenedor y el primer arranque aplica chezmoi (2026-12-28).
+        Probado el módulo contra GitHub en un `$HOME` temporal, con otra clave SSH, y la
+        lectura del contenedor con un volumen simulado.
+  - [ ] Probarlo en una instalación (el usuario).
   - [x] Repo de dotfiles, privado: `pixmatic/dotfiles` (2026-12-28).
   - [ ] Añadir la configuración, una aplicación cada vez. Hecho: `.gitconfig`,
         `hyprland.lua`.

@@ -128,9 +128,9 @@ start_install() {
     # del propio disco.
     parts="$(lsblk -i -o NAME,SIZE,FSTYPE,LABEL,PARTTYPENAME "${disk}" | sed '2d')"
 
-    ask="Al empezar se pedirá una llave FIDO2; el resto es automático."
+    ask="Al empezar se pedirá la llave FIDO2, hasta dos veces; el resto es automático."
     if [[ -e /dev/mapper/${pixmatic_root_mapper} && -e /dev/mapper/${pixmatic_sb_mapper} ]]; then
-        ask="No se pedirá nada más: el disco y la clave de firma ya están abiertos."
+        ask="Al empezar se pedirá la llave FIDO2 para las claves de chezmoi; el resto es automático."
     fi
 
     dlg --title "Confirmar formateo" --defaultno --cr-wrap --no-collapse \

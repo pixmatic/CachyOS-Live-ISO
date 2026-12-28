@@ -363,9 +363,9 @@ añade estos repos.
     `hyprlauncher` (ídem).
   - **`hyprland.lua` pasa a ser de chezmoi** (el usuario, 2026-12-28); su primera
     versión es la que generaba el script, que ya no lo crea ni le pone el teclado.
-    El `kb_layout` va ahora en ese fichero, no sale de `xkbmap`. Hasta que el primer
-    arranque ejecute `chezmoi init --apply`, Hyprland crea la suya: teclado `us` y
-    `kitty`, que no se instala.
+    El `kb_layout` va ahora en ese fichero, no sale de `xkbmap`. Lo pone el
+    módulo `80-chezmoi.sh` (§26), que falla si el repo no lo trae: Hyprland crearía el
+    suyo, con teclado `us` y `kitty`, que no se instala.
   - Sin probar en VM todavía (el usuario).
 - **Omarchy no se aplica** (2026-11-16). Solo se toman **(a) aplicaciones**
   que se elijan y **(b) el tema visual de Hyprland**. No se instalan
@@ -1834,5 +1834,21 @@ privada tiene que sobrevivir a las reinstalaciones, que formatean `$HOME`.
   convence al usuario); cifrarla con el propio `age` (una frase larga en cada instalación, o
   un complemento para FIDO2 que no está en los repos).
 
-Pendiente: abrirlo en el instalador, junto a `db.luks`, y aplicar chezmoi en el primer
-arranque.
+### Uso al instalar
+
+Con `chezmoi_repo` en `settings.jsonc`; sin esa clave no se pide la llave ni se configura
+el `$HOME`.
+
+- **`pixmatic-install`** abre `chezmoi.luks` justo después de `db.luks`, antes de formatear:
+  una vez, con PIN y toque, y salen las dos claves. Las deja en `/root/pixmatic-chezmoi`
+  (700): dentro del LUKS2 y en el subvolumen `@root`, para que no queden en las
+  instantáneas de `@`.
+- **Módulo `80-chezmoi.sh`** del primer arranque: pone la clave de `age` en
+  `~/.config/chezmoi/key.txt`, ejecuta `chezmoi init` y `chezmoi apply` como el usuario,
+  comprueba con `chezmoi verify` y borra las claves de `/root`. Es el primer módulo que usa
+  la red: la espera reintentando unos 2 minutos, y el clonado, tres veces. Si falla, falla la
+  instalación (§23).
+- **Las claves de host de GitHub** se piden por HTTPS a `api.github.com/meta` en ese momento:
+  no se acepta cualquiera ni se fijan en el repo, donde caducarían si GitHub las cambia.
+- El clon queda con la URL SSH: la *deploy key* se borra, así que para `pull` y `push` hace
+  falta después una clave propia registrada en GitHub.

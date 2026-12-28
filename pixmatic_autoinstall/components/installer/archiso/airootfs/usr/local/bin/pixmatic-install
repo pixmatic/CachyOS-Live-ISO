@@ -20,7 +20,7 @@
 # instalador no particiona y, de la cabecera LUKS, solo borra el PIN del TPM
 # anterior, al final (decisiones §22): comprueba que el disco está preparado,
 # pide el PIN del TPM para abrir el LUKS y una llave para la clave de Secure
-# Boot (las únicas intervenciones), y formatea la ESP y el contenido del LUKS,
+# Boot y las de chezmoi (las únicas intervenciones), y formatea la ESP y el contenido del LUKS,
 # con discard antes de cada formateo.
 #
 # Uso: pixmatic-install    ¡FORMATEA LA ESP Y EL LUKS DEL DISCO sin preguntar!
@@ -67,6 +67,10 @@ gaming_packages="$(cfg gaming_packages false)"
 gaming_pkgs=(cachyos-gaming-meta cachyos-gaming-applications)
 username="$(cfg user_name)"
 user_fullname="$(cfg user_fullname "")"
+chezmoi_repo="$(cfg chezmoi_repo "")"
+# El primer arranque solo conoce las claves de host de GitHub
+[[ -z ${chezmoi_repo} || ${chezmoi_repo} =~ ^git@github\.com:[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_][A-Za-z0-9._-]*$ ]] \
+    || { echo "ERROR: chezmoi_repo: expected git@github.com:<owner>/<repo>.git" >&2; exit 1; }
 
 mnt="/mnt"
 log="/var/log/pixmatic-install.log"   # en el live; se copia al target al final
@@ -87,6 +91,10 @@ setup_pin="/usr/local/share/pixmatic/setup-pin"
 tpm_setup="/usr/local/share/pixmatic/tpm-setup"
 # Configuración del primer arranque (decisiones §22): unidad, script y módulos
 firstboot="/usr/local/share/pixmatic/firstboot"
+# Claves de chezmoi (decisiones §26): el contenedor que crea chezmoi-key.sh
+chezmoi_box="/usr/local/share/pixmatic/chezmoi/chezmoi.luks"
+chezmoi_mapper="pixmatic-chezmoi"
+chezmoi_run="/run/pixmatic-chezmoi"   # tmpfs, solo root
 mapper="${pixmatic_root_mapper}"      # nombre que usa gpt-auto para la raíz LUKS
 opts="noatime,compress=zstd:1"        # montaje de btrfs (Calamares en NVMe, NCI en SSD)
 
@@ -171,12 +179,36 @@ step() { printf '\n==> %s\n' "$*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
 in_target() { arch-chroot "${mnt}" "$@"; }
 
-# Al salir: borra la clave de Secure Boot de /run y, si la instalación ha
+# Borra las claves de chezmoi de /run y cierra su contenedor. Se puede llamar siempre.
+chezmoi_cleanup() {
+    rm -rf "${chezmoi_run}"
+    [[ ! -e /dev/mapper/${chezmoi_mapper} ]] || cryptsetup close "${chezmoi_mapper}"
+}
+
+# Abre chezmoi.luks (llave FIDO2) y deja en ${chezmoi_run} la clave de age
+# (key.txt) y la SSH para clonar los dotfiles (deploy). Cada una ocupa un bloque
+# de 4096 bytes del volumen, relleno con ceros (chezmoi-key.sh).
+chezmoi_load() {
+    chezmoi_cleanup || return 1
+    install -d -m700 "${chezmoi_run}" || return 1
+    pixmatic_luks_open "${chezmoi_box}" "${chezmoi_mapper}" --readonly || return 1
+    (umask 077
+     dd if="/dev/mapper/${chezmoi_mapper}" bs=4096 count=1 status=none | tr -d '\0' > "${chezmoi_run}/key.txt"
+     dd if="/dev/mapper/${chezmoi_mapper}" bs=4096 skip=1 count=1 status=none | tr -d '\0' > "${chezmoi_run}/deploy") || return 1
+    cryptsetup close "${chezmoi_mapper}" || return 1
+    [[ $(head -c 15 "${chezmoi_run}/key.txt") == AGE-SECRET-KEY- ]] \
+        || { echo "ERROR: no age key in ${chezmoi_box}" >&2; return 1; }
+    ssh-keygen -y -P '' -f "${chezmoi_run}/deploy" > /dev/null \
+        || { echo "ERROR: no SSH key in ${chezmoi_box}" >&2; return 1; }
+}
+
+# Al salir: borra las claves de /run y, si la instalación ha
 # fallado con el disco ya montado, guarda el log en él (el del live está en
 # RAM). Si acaba bien, ya lo ha copiado el paso 11.
 on_exit() {
     local rc=$?
     pixmatic_sb_cleanup || true
+    chezmoi_cleanup || true
     if (( rc != 0 )) && mountpoint -q "${mnt}/var/log"; then
         echo "Installation FAILED (exit code ${rc}). Log: ${log}, also in the installed system" \
              "(readable from the rescue console until the next installation)"
@@ -269,6 +301,7 @@ aur_install() {  # <pkgbase>
 [[ -r ${firstboot}/firstboot && -r ${firstboot}/pixmatic-firstboot.service ]] || die "missing ${firstboot}"
 [[ -r ${pixmatic_sb_dir}/db.luks && -r ${pixmatic_sb_dir}/db.pem ]] \
     || die "missing the Secure Boot keys in ${pixmatic_sb_dir}"
+[[ -z ${chezmoi_repo} || -r ${chezmoi_box} ]] || die "missing ${chezmoi_box}"
 # Disco: se busca por el GUID de su GPT (disk.sh). Tiene que estar
 # preparado (ESP + LUKS2 con allow-discards): fija ${pixmatic_esp} y ${pixmatic_luks}
 disk="$(pixmatic_find_disk)"
@@ -342,6 +375,10 @@ fi
 step "Opening the Secure Boot signing key"
 trap on_exit EXIT
 pixmatic_sb_load || die "no Secure Boot signing key; nothing has been written to ${disk}"
+if [[ -n ${chezmoi_repo} ]]; then
+    step "Opening the chezmoi keys"
+    chezmoi_load || die "no chezmoi keys; nothing has been written to ${disk}"
+fi
 
 # --- 2. Live: hora, llaveros y mirrors (Cal §0 y §5, NCI §0) -----------------
 
@@ -413,6 +450,11 @@ if ! auth_check="$(pacman --config "${pacconf}" --dbpath "${work}/db" -U --print
     die "${auth_pkg##*/} cannot be installed from the current repos (see above): rebuild the ISO; nothing has been written to ${disk}"
 fi
 installs() { [[ ${resolved} == *" $1 "* ]]; }
+if [[ -n ${chezmoi_repo} ]]; then
+    for pkg in chezmoi git openssh; do
+        installs "${pkg}" || die "chezmoi_repo needs the package ${pkg}"
+    done
+fi
 
 # --- 4. Formateo: ESP y btrfs en el LUKS (decisiones §4 y §12) --------------
 # Solo se formatea: la tabla de particiones y la cabecera LUKS no se tocan aquí.
@@ -515,6 +557,13 @@ EOF
 # En /var/lib y no en /etc, que versiona etckeeper.
 install -d -m700 "${mnt}/var/lib/secureboot"
 install -m600 "${pixmatic_sb_run}/db.key" "${pixmatic_sb_run}/db.pem" "${mnt}/var/lib/secureboot/"
+# Las de chezmoi, para el primer arranque, que las borra. En /root (subvolumen
+# @root): las instantáneas de "@" no las llevan.
+if [[ -n ${chezmoi_repo} ]]; then
+    install -d -m700 "${mnt}/root/pixmatic-chezmoi"
+    install -m600 -t "${mnt}/root/pixmatic-chezmoi" "${chezmoi_run}/key.txt" "${chezmoi_run}/deploy"
+    chezmoi_cleanup
+fi
 install -Dm755 "${sign_hook}" "${mnt}/etc/initcpio/post/secureboot-sign"
 pixmatic_sb_cleanup
 
