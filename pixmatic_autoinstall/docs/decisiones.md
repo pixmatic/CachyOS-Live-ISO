@@ -1959,9 +1959,9 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
   al cambiarlo o silenciarlo. También sobre juegos y vídeos; los clics la atraviesan.
 - **Menú de apagado** (`Power.qml`, `PowerMenu.qml`): apagar, reiniciar y suspender, con
   `SUPER+CTRL` en el centro o con el botón del lanzador, arriba a la izquierda. Se abre sin
-  nada elegido. Los dos primeros usan `hyprshutdown`, que cierra antes las aplicaciones y
-  espera a las que pregunten. Pendiente: si se cancela ahí, Quickshell ya se ha cerrado y hay
-  que volver a abrirlo (`qs -c desktop`).
+  nada elegido. Los dos primeros usan `hyprshutdown`, que cierra antes las aplicaciones y, si
+  alguna no se cierra, espera sin límite y deja cancelar o forzar. También cierra Quickshell:
+  al cancelar se vuelve a abrir. El usuario prefiere esto a dirigir el cierre desde Quickshell.
 - **Fondo de Hyprland en negro**, sin sus imágenes: asomaban al arrancar y al apagar.
 - **Al apagar el televisor** se desconecta el HDMI y los paneles de Quickshell desaparecen sin
   volver con la pantalla. Todos toman la pantalla de `Spaces.screen`, que los crea de nuevo.
@@ -2020,4 +2020,5 @@ sistema instalado; falta una instalación limpia.
 - `amdgpu` no va en el initramfs y termina de cargarse después que Plymouth: el script lo
   espera hasta 8 s (unas décimas, en la práctica). Sin esa espera fallaba al arrancar.
 - Probado en un arranque real del sistema instalado (el usuario confirma que el negro apaga los
-  píxeles). Falta en una instalación limpia, y tras suspender o apagar el televisor.
+  píxeles), y se conserva al suspender y al apagar el televisor. Falta en una instalación
+  limpia.
