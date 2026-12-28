@@ -360,7 +360,7 @@ añade estos repos.
     `local terminal = "kitty"` por `"alacritty"` si `alacritty` está y
     `kitty` no, y añade el `kb_layout` como arriba. `SUPER+E` abre
     `dolphin` (instalado desde el 2026-12-27, §8); `SUPER+R`,
-    `hyprlauncher` (ídem; retirado el 2026-12-28, §28).
+    `hyprlauncher` (ídem; retirado el 2026-12-28, §29).
   - **`hyprland.lua` pasa a ser de chezmoi** (el usuario, 2026-12-28); su primera
     versión es la que generaba el script, que ya no lo crea ni le pone el teclado.
     El `kb_layout` va ahora en ese fichero, no sale de `xkbmap`. Lo pone el
@@ -544,7 +544,7 @@ añade estos repos.
     `true`: `xdg-desktop-portal-hyprland`,
     `hyprpolkitagent`, `hyprlock`, `hyprshot`, `hyprpwcenter`,
     `hyprshutdown` y `hyprsunset`; a `false`: `hypridle`, `hyprpicker`,
-    `hyprpm` y, desde el 2026-12-28, `hyprlauncher` (§28) y
+    `hyprpm` y, desde el 2026-12-28, `hyprlauncher` y
     `hyprpaper` (§29). Por ahora solo se instalan: falta decidir su arranque, configuración y atajos (fases.md).
     `hyprpolkitagent` trae un servicio de usuario ligado a
     `graphical-session.target`, que `start-hyprland` a secas no activa: habrá
@@ -1914,18 +1914,9 @@ Decisiones del usuario, en `hyprland.lua` (chezmoi) y probadas en el sistema ins
 - **`binds:scroll_event_delay = 0`**: con los 300 ms por defecto, el segundo toque rápido
   de `SUPER+rueda` no cambia de escritorio y le llega a la aplicación.
 - El diálogo de COSMIC no se cierra con `SUPER+C`; sí con `Escape` o «Cancelar».
-- **`hyprshell`** (de `[chaotic-aur]`), porque Hyprland no trae ninguno de los dos:
-  `ALT+TAB` cambia de ventana, por uso reciente, y `SUPER+ALT` muestra los escritorios en
-  uso. Con iconos y títulos, sin miniaturas; el usuario lo prefirió a buscar una alternativa
-  que las tenga (`quickshell-overview`). `hyprexpo` ya no está en los plugins oficiales.
-  - Lo lanza `hyprland.lua` (`hyprland.start`): su servicio de usuario depende de
-    `graphical-session.target`, que `start-hyprland` no activa. Si falla, no se reinicia.
-  - Configuración en `~/.config/hyprshell/config.ron` (chezmoi). Sin ese fichero entra en
-    un bucle que llena el registro. De su lanzador solo se dejan las aplicaciones.
-  - Su lanzador, en `SUPER+ALT`, sustituye a `hyprlauncher`: ya no se instala, y `SUPER+R`
-    queda libre (el usuario).
-  - Registra él los atajos en Hyprland: tras recargar la configuración tardan unos 2 s en
-    volver.
+- **Sin `ALT+TAB`** (el usuario): `SUPER+ALT` muestra los escritorios en uso (§29). Se usó
+  unas horas `hyprshell` para ambos, con iconos y sin miniaturas; retirado el mismo día, al
+  hacerlo Quickshell. `hyprlauncher` tampoco se instala, y `SUPER+R` queda libre.
 
 ## 29. Lanzador en lugar del fondo de escritorio (2026-12-28)
 
@@ -1947,10 +1938,20 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
   OLED. Sin bandeja, las aplicaciones que se minimizan a ella quedaban invisibles. Para ir a
   una ventana se cambia antes de escritorio: Hyprland no la enfoca mientras el lanzador tiene
   el teclado.
+- **Vista de escritorios** (`SUPER+ALT`, `Overview.qml`): los que están en uso, en una línea y
+  con miniaturas en vivo. Flechas, `Tab`, número o clic. El atajo salta al pulsar `ALT`, no al
+  soltarla, para que dé igual qué tecla se suelte antes.
+- **Notificaciones** (`Notifications.qml`): hace de servidor, porque no había ninguno. Arriba a
+  la derecha; caducan a los 6 s, salvo las críticas. El texto se muestra sin interpretar y no
+  suenan. Con un juego o un vídeo a pantalla completa esperan a que termine: por el tipo de
+  contenido que declara la ventana, porque inhibe el reposo o por su clase. Sin historial.
+- **Pantalla completa al abrir**: Hyprland ignora esa petición si el teclado lo tiene un panel
+  (`Window.cpp`, `WINDOW_STATE_NO_INITIAL_FOCUS`), y los juegos nacerían en ventana y sin VRR.
+  El lanzador suelta el teclado al abrir algo, hasta que sale la ventana o pasan 60 s.
 - **OLED**: fondo negro, y los iconos se desvanecen tras 60 s sin actividad.
 - **Riesgo**: `quickshell` avisa de que puede fallar si se actualiza Qt y no se recompila (hoy,
   compilado con Qt 6.12.0 y el sistema con 6.12.1). Si se cae, no se reinicia: queda el fondo
-  de Hyprland, y `SUPER+Q` y `SUPER+ALT` siguen funcionando.
+  de Hyprland, y `SUPER+Q` sigue abriendo un terminal.
   Visto: fallo de segmentación al cerrarlo (`qs kill`) tras recargar cambios, no en uso.
 - **Escritorios**: animación `slide` en vez de `fade`, que transparentaba el fondo al cambiar.
   `SUPER+rueda` es circular y desliza siempre en el mismo sentido; `workspace_wraparound` solo

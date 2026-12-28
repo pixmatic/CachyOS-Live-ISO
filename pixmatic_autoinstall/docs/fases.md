@@ -76,10 +76,9 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
 - [x] Pantalla (4K a 120 Hz, HDR, VRR, escala), tema oscuro y diálogos de archivos
       (2026-12-28, decisiones §27). Falta en una instalación limpia.
 - [x] Ventanas: escritorio nuevo para cada una, `SUPER+TAB`, mosaico sin huecos y bordes
-      para OLED; `ALT+TAB` y vista de escritorios con `hyprshell` (2026-12-28, decisiones
-      §28).
-- [x] Lanzador de aplicaciones en lugar del fondo, con `quickshell` (2026-12-28, decisiones
-      §29).
+      para OLED (2026-12-28, decisiones §28).
+- [x] Con `quickshell`: lanzador en lugar del fondo, reloj, bandeja, notificaciones y vista
+      de escritorios (2026-12-28, decisiones §29).
 - [ ] `pam_pixmatic` con `hyprpolkitagent` (decisiones §17): un espacio como
       «usar llave», y no pasar del PIN a la llave tras un fallo. Hasta
       entonces, polkit con el PIN.
@@ -407,5 +406,5 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
   - [x] Repo de dotfiles, privado: `pixmatic/dotfiles` (2026-12-28).
   - [ ] Añadir la configuración, una aplicación cada vez. Hecho: `.gitconfig`,
         `hyprland.lua`, `spotify-launcher.conf`, `gtk-3.0/settings.ini`,
-        `hyprland-portals.conf`, `hyprshell/config.ron`, `quickshell/desktop`, `~/.ssh` (la clave privada, cifrada; `known_hosts` solo se crea si
+        `hyprland-portals.conf`, `quickshell/desktop`, `~/.ssh` (la clave privada, cifrada; `known_hosts` solo se crea si
         falta).
