@@ -1852,3 +1852,46 @@ el `$HOME`.
   no se acepta cualquiera ni se fijan en el repo, donde caducarían si GitHub las cambia.
 - El clon queda con la URL SSH: la *deploy key* se borra, así que para `pull` y `push` hace
   falta después una clave propia registrada en GitHub.
+
+## 27. Pantalla, tema oscuro y diálogos de archivos (2026-12-28)
+
+Decisiones del usuario, probadas en el sistema instalado (Hyprland 0.57.2, kernel 7.4);
+falta una instalación limpia. Los ficheros de `$HOME` van en chezmoi.
+
+### Pantalla (`hyprland.lua`)
+
+Televisor OLED 4K por HDMI 2.1. Desde el kernel 7.4, `amdgpu` trae FRL activado
+(`DC_FRL_MASK` en `dcfeaturemask`): no hace falta ningún parámetro.
+
+| Ajuste | Valor | Motivo |
+|---|---|---|
+| Modo | `3840x2160@120`, `bitdepth = 10` | `preferred` se queda en 60 Hz. Comprobado: RGB 4:4:4, FRL a 40 Gbps, sin DSC. 12 bits no caben, y Hyprland no los admite |
+| HDR | `cm = "hdr"`, `cm_auto_hdr = 0` | Permanente, para que el televisor no cambie de modo a pantalla completa |
+| Luminancias | `min_luminance`, `max_luminance`, `max_avg_luminance` | El EDID no las trae, y Hyprland anunciaba 10 000 nits |
+| SDR en HDR | `cm_sdr_eotf = "gamma22"`, `sdr_min_luminance = 0`, `sdr_max_luminance = 200` | Con la curva por defecto (sRGB) se ve lavado. En HDR, el `sdr_eotf` del monitor no se usa |
+| VRR | `vrr = 2` (solo a pantalla completa) | Con `1`, los grises oscuros cambian al mover y parar el ratón |
+| Escala | `1.6` | Tiene que dar píxeles enteros: 1.75 no vale en 4K |
+| XWayland | `force_zero_scaling = true` | Nítido, y los juegos ven 4K. Spotify, en Wayland nativo (`spotify-launcher.conf`) |
+
+**Fallo de Hyprland 0.57.2:** al recargar, `CMonitorRule::compare`
+(`Hyprland:src/config/shared/monitor/MonitorRule.cpp`) no compara `vrr` ni `sdr_eotf`: si
+solo cambia eso, no se aplica. Hay que cambiar a la vez otro campo de la regla o reiniciar
+Hyprland. Además, `cm_sdr_eotf` solo se relee al recargar, no con `hyprctl eval`.
+
+### Tema oscuro
+
+- **Preferencia del sistema**: `gsettings set org.gnome.desktop.interface color-scheme
+  prefer-dark`, en el módulo `75-dark-theme.sh`. La sirve `xdg-desktop-portal-gtk`, ahora
+  explícito en `extra_packages` (antes solo llegaba como dependencia). Basta para Chromium.
+- **Qt**: `QT_QPA_PLATFORMTHEME=xdgdesktopportal` en `hyprland.lua` y el paquete `breeze`
+  (colores Breeze Dark). Probado con Dolphin, Ark, Qalculate, CopyQ y mpc-qt. Descartados:
+  `gtk3` (el de Omarchy; Dolphin sigue claro) y `ColorScheme=BreezeDark` en `kdeglobals`
+  (solo Dolphin y Okular).
+- **GTK 3**: `gtk-application-prefer-dark-theme=1` en `~/.config/gtk-3.0/settings.ini`.
+
+### Diálogos de abrir y guardar
+
+Los de `xdg-desktop-portal-cosmic`, con iconos y miniaturas; el de GTK 3 solo tiene lista.
+`~/.config/xdg-desktop-portal/hyprland-portals.conf` le asigna solo `FileChooser`; el resto
+sigue en los portales de Hyprland y GTK. Los usan las aplicaciones Qt (por la variable de
+arriba) y Chromium. El de KDE traería buena parte de Plasma.

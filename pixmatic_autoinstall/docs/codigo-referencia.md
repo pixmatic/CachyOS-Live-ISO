@@ -9,7 +9,7 @@ actualizan con `git pull`/`git fetch`. Son clones parciales
 
 Regla: se audita **lo que se empaqueta realmente**, no solo `master`.
 
-## Clones (estado a 2026-11-16; Hyprland y Noctalia, 2026-11-21; niri, 2026-11-22)
+## Clones (estado a 2026-11-16; Hyprland y Noctalia, 2026-11-21; niri, 2026-11-22; wiki de Hyprland, 2026-12-28)
 
 | Carpeta | Repo | Rama/estado | Qué se empaqueta |
 |---|---|---|---|
@@ -20,6 +20,7 @@ Regla: se audita **lo que se empaqueta realmente**, no solo `master`.
 | `omarchy-iso/` | `omacom/omarchy-iso` | detached en `origin/v4-5-0` (`2f22117aa`; no tiene tags) | la ISO de Omarchy, que **orquesta la instalación** (imagen raíz + comandos de Omarchy en chroot) |
 | `omarchy-pkgs/` | `omacom/omarchy-pkgs` | `master` (`d727707b`) | PKGBUILDs del repo `[omarchy]`. Ojo: **no coinciden** con lo publicado en `pkgs.omarchy.org`; comprobar siempre contra su base de datos |
 | `Hyprland/` | `hyprwm/Hyprland` | detached en el tag **`v0.57.2`** (`11cbc6c5`, 2026-11-09); rama por defecto `main`; sin submódulos (`udis86`, `tracy`) | paquete `hyprland` 0.57.2-1 (`extra`) (clonado 2026-11-21) |
+| `hyprland-wiki/` | `hyprwm/hyprland-wiki` | rama por defecto (`8ba6949`, 2026-12-26), `--depth 1` | no se empaqueta; documentación de las opciones. Sigue a la rama de desarrollo: comprobar cada opción contra `Hyprland/` en el tag instalado (clonado 2026-12-28) |
 | `noctalia/` | `noctalia-dev/noctalia` | detached en el tag **`v5.5.0`** (`c2573248a`, 2026-11-12); rama por defecto `main` (ya hay `v5.6.0`) | paquete `noctalia` 5.5.0-2 (`extra`; el anexo de Hyprland citaba 5.5.0-1.1 de `cachyos-extra-v3`) (clonado 2026-11-21) |
 | `cachyos-hypr-noctalia/` | `cachyos/cachyos-hypr-noctalia` | detached en el tag **`1.2.6`** (`9855451`, 2026-09-08); rama por defecto `master` (`467067b`) | paquete `cachyos-hypr-noctalia` 1.2.6-1 (`cachyos`): los dotfiles que van a `/etc/skel` (clonado 2026-11-21) |
 | `niri/` | `niri-wm/niri` (antes `YaLTeR/niri`) | detached en el tag **`v26.04`** (`8ed0da4`, 2026-04-25), `--depth 1`; última release | paquete `niri` 26.04-1 (`extra`) (clonado 2026-11-22; solo para [hyprland-frente-a-niri.md](hyprland-frente-a-niri.md)) |

@@ -420,6 +420,11 @@
         // compresor integrado en dolphin (RAR, con unrar, en su grupo).
         "cosmic-files", "ark",
 
+        // Tema oscuro y diálogos de abrir y guardar (decisiones §27): el portal
+        // de GTK comunica la preferencia, breeze trae los colores oscuros de KDE
+        // y el portal de COSMIC pone los diálogos, con miniaturas.
+        "xdg-desktop-portal-gtk", "breeze", "xdg-desktop-portal-cosmic",
+
         // Terminal, a prueba frente a alacritty (en su grupo).
         "cosmic-terminal",
 
