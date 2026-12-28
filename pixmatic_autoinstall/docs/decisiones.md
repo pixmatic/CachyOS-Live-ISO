@@ -542,10 +542,10 @@ añade estos repos.
   - **Grupo *Hyprland ecosystem*** (2026-12-27, decisión del usuario): segunda
     excepción a replicar Calamares, con las utilidades del ecosistema. A
     `true`: `xdg-desktop-portal-hyprland`,
-    `hyprpolkitagent`, `hyprlock`, `hyprshot`, `hyprpaper`, `hyprpwcenter`,
+    `hyprpolkitagent`, `hyprlock`, `hyprshot`, `hyprpwcenter`,
     `hyprshutdown` y `hyprsunset`; a `false`: `hypridle`, `hyprpicker`,
-    `hyprpm` y, desde el 2026-12-28, `hyprlauncher` (§28). Por ahora solo se
-    instalan: falta decidir su arranque, configuración y atajos (fases.md).
+    `hyprpm` y, desde el 2026-12-28, `hyprlauncher` (§28) y
+    `hyprpaper` (§29). Por ahora solo se instalan: falta decidir su arranque, configuración y atajos (fases.md).
     `hyprpolkitagent` trae un servicio de usuario ligado a
     `graphical-session.target`, que `start-hyprland` a secas no activa: habrá
     que lanzarlo desde `hyprland.lua`.
@@ -1926,3 +1926,26 @@ Decisiones del usuario, en `hyprland.lua` (chezmoi) y probadas en el sistema ins
     queda libre (el usuario).
   - Registra él los atajos en Hyprland: tras recargar la configuración tardan unos 2 s en
     volver.
+
+## 29. Lanzador en lugar del fondo de escritorio (2026-12-28)
+
+Decisión del usuario, probada en el sistema instalado. Los escritorios vacíos muestran las
+aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y debajo todas.
+
+- **Propio, con `quickshell`** (`~/.config/quickshell/desktop/shell.qml`, en chezmoi; lo lanza
+  `hyprland.lua` con `qs -c desktop`). Descartados `nwg-drawer` y `cosmic-app-library`: solo se
+  abren por encima, no pueden ir de fondo. `hyprpaper` sobra y ya no se instala.
+- **Uso**: clic para abrir, escribir para buscar (en un escritorio vacío tiene el teclado),
+  botón derecho para poner o quitar favoritas. Estas se guardan en
+  `~/.local/state/quickshell/`, fuera de chezmoi, porque las reescribe el programa: tras
+  reinstalar salen las del `shell.qml`.
+- **`SUPER` a secas** lo pone por encima de las ventanas. El atajo es al soltar la tecla, y
+  entonces Hyprland 0.57.2 solo envía «released» (`onReleased` en el QML); el segundo
+  argumento de `hl.dsp.global` que describe la wiki aún no existe en esa versión.
+- **OLED**: fondo negro, y los iconos se desvanecen tras 60 s sin actividad.
+- **Riesgo**: `quickshell` avisa de que puede fallar si se actualiza Qt y no se recompila (hoy,
+  compilado con Qt 6.12.0 y el sistema con 6.12.1). Si se cae, no se reinicia: queda el fondo
+  de Hyprland, y `SUPER+Q` y `SUPER+ALT` siguen funcionando.
+- **Escritorios**: animación `slide` en vez de `fade`, que transparentaba el fondo al cambiar.
+  `SUPER+rueda` es circular y desliza siempre en el mismo sentido; `workspace_wraparound` solo
+  se activa durante el salto entre extremos, porque con dos escritorios invierte todos.

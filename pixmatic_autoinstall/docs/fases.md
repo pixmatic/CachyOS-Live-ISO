@@ -70,14 +70,16 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       `gaming_packages`.
 - [x] Utilidades del ecosistema de Hyprland, en su propio grupo (2026-12-27,
       decisiones §8).
-- [ ] Ecosistema de Hyprland: arranque (`hyprpolkitagent`, `hyprpaper`,
-      `hyprsunset`), configuración (`hyprlock`, `hyprpaper`) y atajos
+- [ ] Ecosistema de Hyprland: arranque (`hyprpolkitagent`, `hyprsunset`),
+      configuración (`hyprlock`) y atajos
       (`hyprlock`, `hyprshot`).
 - [x] Pantalla (4K a 120 Hz, HDR, VRR, escala), tema oscuro y diálogos de archivos
       (2026-12-28, decisiones §27). Falta en una instalación limpia.
 - [x] Ventanas: escritorio nuevo para cada una, `SUPER+TAB`, mosaico sin huecos y bordes
       para OLED; `ALT+TAB` y vista de escritorios con `hyprshell` (2026-12-28, decisiones
       §28).
+- [x] Lanzador de aplicaciones en lugar del fondo, con `quickshell` (2026-12-28, decisiones
+      §29).
 - [ ] `pam_pixmatic` con `hyprpolkitagent` (decisiones §17): un espacio como
       «usar llave», y no pasar del PIN a la llave tras un fallo. Hasta
       entonces, polkit con el PIN.
@@ -365,7 +367,7 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
       (hasta el reinicio, y un fallo real con su aviso), `setup-pin` con un LUKS2 de prueba
       y el TPM real, y `unlock-root` simulado. Sin probar: llave FIDO2 real, tty1 y ufw,
       sddm y CUPS, que no están instalados.
-- [ ] Configurar lo que hoy solo se instala (libvirt, Ollama, hyprpaper…).
+- [ ] Configurar lo que hoy solo se instala (libvirt, Ollama…).
 - [ ] Probar (el usuario): instalación completa, y un fallo provocado (no arranca
       Hyprland, el error se ve en tty1 y se puede entrar por la consola).
 
@@ -405,5 +407,5 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
   - [x] Repo de dotfiles, privado: `pixmatic/dotfiles` (2026-12-28).
   - [ ] Añadir la configuración, una aplicación cada vez. Hecho: `.gitconfig`,
         `hyprland.lua`, `spotify-launcher.conf`, `gtk-3.0/settings.ini`,
-        `hyprland-portals.conf`, `hyprshell/config.ron`, `~/.ssh` (la clave privada, cifrada; `known_hosts` solo se crea si
+        `hyprland-portals.conf`, `hyprshell/config.ron`, `quickshell/desktop`, `~/.ssh` (la clave privada, cifrada; `known_hosts` solo se crea si
         falta).
