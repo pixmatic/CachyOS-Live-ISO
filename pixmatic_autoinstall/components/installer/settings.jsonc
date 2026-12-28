@@ -453,8 +453,9 @@
         // Nube (de [chaotic-aur]).
         "insync",
 
-        // Desarrollo, y paquetes del AUR en el sistema instalado (paru).
-        "github-cli", "paru",
+        // Desarrollo (git-delta: lo usa el .gitconfig de chezmoi), y paquetes del
+        // AUR en el sistema instalado (paru).
+        "github-cli", "git-delta", "paru",
 
         // Configuración personal; restaurar los repositorios es de la Fase 6.
         "chezmoi", "etckeeper",
