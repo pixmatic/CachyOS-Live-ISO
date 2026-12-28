@@ -2017,4 +2017,7 @@ sistema instalado; falta una instalación limpia.
   no valdría para Windows, que envía el completo.
 - **Comprobar**: `cat /sys/kernel/debug/dri/*/crtc-0/amdgpu_current_colorspace`, como root, da
   `BT2020_RGB`; con el limitado da un error, porque el kernel no lo reconoce.
-- Probado poniéndolo a mano desde otra consola. Falta probar el servicio en un arranque.
+- `amdgpu` no va en el initramfs y termina de cargarse después que Plymouth: el script lo
+  espera hasta 8 s (unas décimas, en la práctica). Sin esa espera fallaba al arrancar.
+- Probado en un arranque real del sistema instalado (el usuario confirma que el negro apaga los
+  píxeles). Falta en una instalación limpia, y tras suspender o apagar el televisor.

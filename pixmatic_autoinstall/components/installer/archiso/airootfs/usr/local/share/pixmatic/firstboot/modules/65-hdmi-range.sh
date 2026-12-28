@@ -7,7 +7,13 @@ install -Dm755 /dev/stdin /usr/local/lib/pixmatic/hdmi-full-range <<'EOF'
 #!/bin/bash
 # "Broadcast RGB" = Full en todas las salidas HDMI, tengan o no pantalla
 set -euo pipefail
-props="$(proptest -M amdgpu)"
+# amdgpu no va en el initramfs: al llegar aquí puede estar cargándose todavía
+for (( i = 0; i < 80; i++ )); do
+    props="$(proptest -M amdgpu 2> /dev/null)" && grep -q 'Broadcast RGB:' <<< "${props}" && break
+    props=""
+    sleep 0.1
+done
+[[ -n ${props} ]] || { echo "amdgpu is not ready" >&2; exit 1; }
 found=0
 while read -r connector property; do
     proptest -M amdgpu "${connector}" connector "${property}" 1 > /dev/null
@@ -30,7 +36,7 @@ Before=getty@tty1.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/local/lib/pixmatic/hdmi-full-range
-TimeoutStartSec=10
+TimeoutStartSec=15
 
 [Install]
 WantedBy=multi-user.target
