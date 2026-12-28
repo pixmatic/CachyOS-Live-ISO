@@ -75,6 +75,8 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       (`hyprlock`, `hyprshot`).
 - [x] Pantalla (4K a 120 Hz, HDR, VRR, escala), tema oscuro y diálogos de archivos
       (2026-12-28, decisiones §27). Falta en una instalación limpia.
+- [x] Ventanas: escritorio nuevo para cada una, `SUPER+T`, mosaico sin huecos y bordes
+      para OLED (2026-12-28, decisiones §28).
 - [ ] `pam_pixmatic` con `hyprpolkitagent` (decisiones §17): un espacio como
       «usar llave», y no pasar del PIN a la llave tras un fallo. Hasta
       entonces, polkit con el PIN.

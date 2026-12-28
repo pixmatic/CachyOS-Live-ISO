@@ -1895,3 +1895,21 @@ Los de `xdg-desktop-portal-cosmic`, con iconos y miniaturas; el de GTK 3 solo ti
 `~/.config/xdg-desktop-portal/hyprland-portals.conf` le asigna solo `FileChooser`; el resto
 sigue en los portales de Hyprland y GTK. Los usan las aplicaciones Qt (por la variable de
 arriba) y Chromium. El de KDE traería buena parte de Plasma.
+
+## 28. Ventanas de Hyprland (2026-12-28)
+
+Decisiones del usuario, en `hyprland.lua` (chezmoi) y probadas en el sistema instalado.
+
+- **Cada ventana nueva, en un escritorio vacío** (`workspace = "empty"`; si el actual está
+  vacío, se queda en él), a pantalla completa. No afecta a las que nacen flotantes ni a las
+  modales. A las que hace flotar otra regla sí: esa regla tiene que llevar además
+  `workspace = "unset"` e ir después, como la de los diálogos de archivos (§27).
+- **`SUPER+T`**: la siguiente ventana se abre en mosaico en el escritorio actual. Desactiva
+  la regla anterior hasta que se abre una ventana no flotante; pulsado otra vez, lo cancela.
+- **Mosaico sin huecos, esquinas redondeadas ni sombra**, pensando en el panel OLED: borde
+  de 4 gris oscuro en la activa y negro en las demás, y las inactivas un 15 % más oscuras
+  (`dim_inactive`). Una ventana sola no lleva borde (`w[tv1]`). Las flotantes conservan un
+  borde de 2 y las esquinas, para distinguirlas de lo que tapan.
+- **`binds:scroll_event_delay = 0`**: con los 300 ms por defecto, el segundo toque rápido
+  de `SUPER+rueda` no cambia de escritorio y le llega a la aplicación.
+- El diálogo de COSMIC no se cierra con `SUPER+C`; sí con `Escape` o «Cancelar».
