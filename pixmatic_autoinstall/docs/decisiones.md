@@ -1901,12 +1901,17 @@ arriba) y Chromium. El de KDE traería buena parte de Plasma.
 
 Decisiones del usuario, en `hyprland.lua` (chezmoi) y probadas en el sistema instalado.
 
-- **Cada ventana nueva, en un escritorio vacío** (`workspace = "empty"`; si el actual está
-  vacío, se queda en él), a pantalla completa. No afecta a las que nacen flotantes ni a las
+- **Cada ventana nueva, en un escritorio propio a la derecha del actual** (si el actual está
+  vacío, se queda en él), a pantalla completa. La regla (`workspace = "emptyn"`) la abre en el
+  siguiente hueco y el evento `window.open` la coloca al lado, corriendo los demás con
+  `workspace.change_id`. Así nace ya en su escritorio y conserva la pantalla completa. No afecta a las que nacen flotantes ni a las
   modales. A las que hace flotar otra regla sí: esa regla tiene que llevar además
   `workspace = "unset"` e ir después, como la de los diálogos de archivos (§27).
 - **`SUPER+TAB`**: la siguiente ventana se abre en mosaico en el escritorio actual. Desactiva
   la regla anterior hasta que se abre una ventana no flotante; pulsado otra vez, lo cancela.
+- **`SUPER+Z`**: la ventana activa, a un escritorio nuevo a la derecha.
+- **Numeración siempre seguida** (el usuario): al crearse o vaciarse un escritorio se
+  renumeran. `SUPER+número` indica, por tanto, la posición y no una aplicación concreta.
 - **Mosaico sin huecos, esquinas redondeadas ni sombra**, pensando en el panel OLED: borde
   de 4 gris oscuro en la activa y negro en las demás, y las inactivas un 15 % más oscuras
   (`dim_inactive`). Una ventana sola no lleva borde (`w[tv1]`). Las flotantes conservan un
@@ -1940,7 +1945,10 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
   el teclado.
 - **Vista de escritorios** (`SUPER+ALT`, `Overview.qml`): los que están en uso, en una línea y
   con miniaturas en vivo. Flechas, `Tab`, número o clic. El atajo salta al pulsar `ALT`, no al
-  soltarla, para que dé igual qué tecla se suelte antes.
+  soltarla, para que dé igual qué tecla se suelte antes. La X (o `Supr`) cierra las ventanas de
+  un escritorio, sin confirmar, y arrastrando se reordenan.
+- **`Spaces.qml`**: Quickshell 0.3.2 no atiende `changeworkspaceid`, y su lista de escritorios
+  queda mal al renumerar. Los escritorios se deducen de los datos de cada ventana.
 - **Notificaciones** (`Notifications.qml`): hace de servidor, porque no había ninguno. Arriba a
   la derecha; caducan a los 6 s, salvo las críticas. El texto se muestra sin interpretar y no
   suenan. Con un juego o un vídeo a pantalla completa esperan a que termine: por el tipo de
