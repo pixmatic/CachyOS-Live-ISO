@@ -399,4 +399,5 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
   - [ ] Probarlo en una instalación (el usuario).
   - [x] Repo de dotfiles, privado: `pixmatic/dotfiles` (2026-12-28).
   - [ ] Añadir la configuración, una aplicación cada vez. Hecho: `.gitconfig`,
-        `hyprland.lua`.
+        `hyprland.lua`, `~/.ssh` (la clave privada, cifrada; `known_hosts` solo se crea si
+        falta).
