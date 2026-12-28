@@ -1871,7 +1871,7 @@ Televisor OLED 4K por HDMI 2.1. Desde el kernel 7.4, `amdgpu` trae FRL activado
 | Modo | `3840x2160@120`, `bitdepth = 10` | `preferred` se queda en 60 Hz. Comprobado: RGB 4:4:4, FRL a 40 Gbps, sin DSC. 12 bits no caben, y Hyprland no los admite |
 | HDR | `cm = "hdr"`, `cm_auto_hdr = 0` | Permanente, para que el televisor no cambie de modo a pantalla completa |
 | Luminancias | `min_luminance`, `max_luminance`, `max_avg_luminance` | El EDID no las trae, y Hyprland anunciaba 10 000 nits |
-| SDR en HDR | `cm_sdr_eotf = "gamma22"`, `sdr_min_luminance = 0`, `sdr_max_luminance = 200` | Con la curva por defecto (sRGB) se ve lavado. En HDR, el `sdr_eotf` del monitor no se usa |
+| SDR en HDR | `cm_sdr_eotf = "srgb"`, `sdr_min_luminance = 0`, `sdr_max_luminance = 200` | Al principio se puso 2.2 porque se veía lavado, pero la causa era el rango RGB (§31). En HDR, el `sdr_eotf` del monitor no se usa |
 | VRR | `vrr = 2` (solo a pantalla completa) | Con `1`, los grises oscuros cambian al mover y parar el ratón |
 | Escala | `1.6` | Tiene que dar píxeles enteros: 1.75 no vale en 4K |
 | XWayland | `force_zero_scaling = true` | Nítido, y los juegos ven 4K. Spotify, en Wayland nativo (`spotify-launcher.conf`) |
@@ -1957,6 +1957,12 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
   contenido que declara la ventana, porque inhibe el reposo o por su clase. Sin historial.
 - **Volumen** (`VolumeOsd.qml`): una barra horizontal, centrada en la parte baja, que sale 1,5 s
   al cambiarlo o silenciarlo. También sobre juegos y vídeos; los clics la atraviesan.
+- **Menú de apagado** (`Power.qml`, `PowerMenu.qml`): apagar, reiniciar y suspender, con
+  `SUPER+CTRL` en el centro o con el botón del lanzador, arriba a la izquierda. Se abre sin
+  nada elegido. Los dos primeros usan `hyprshutdown`, que cierra antes las aplicaciones y
+  espera a las que pregunten. Pendiente: si se cancela ahí, Quickshell ya se ha cerrado y hay
+  que volver a abrirlo (`qs -c desktop`).
+- **Fondo de Hyprland en negro**, sin sus imágenes: asomaban al arrancar y al apagar.
 - **Al apagar el televisor** se desconecta el HDMI y los paneles de Quickshell desaparecen sin
   volver con la pantalla. Todos toman la pantalla de `Spaces.screen`, que los crea de nuevo.
   Probado quitando pantallas en un Hyprland anidado.
@@ -1996,3 +2002,19 @@ sistema instalado; falta una instalación limpia.
 - **`ttf-firacode-nerd`**: para VS Code, que se configurará más adelante.
 - Las dos fuentes van en `extra_packages` y cumplen `ttf-font-nerd`, así que `goverlay` ya no
   trae `otf-atkinsonhyperlegiblemono-nerd` (§8).
+
+## 31. Rango RGB completo por HDMI (2026-12-28)
+
+- **Problema** (lo vio el usuario): el negro no apagaba los píxeles del OLED y las sombras
+  salían aclaradas. El televisor espera el rango completo (nivel de negros en «Completo») y
+  `amdgpu`, con `Broadcast RGB` en automático, envía el limitado en los modos de vídeo
+  estándar (`amdgpu_dm_connector.c`, `rgb_output_is_limited_range`, kernel 7.4).
+- **Solución**: `Broadcast RGB = Full`. Hyprland 0.57.2 no tiene opción, y solo puede cambiarlo
+  quien controla la pantalla: lo hace `pixmatic-hdmi-full-range.service` con `proptest`
+  (paquete `libdrm`), después de Plymouth y antes de la sesión. Hyprland no lo toca después.
+  Lo instala el módulo `65-hdmi-range.sh`.
+- Descartado poner el televisor en «Limitado»: pierde niveles (877 en vez de 1024 a 10 bits) y
+  no valdría para Windows, que envía el completo.
+- **Comprobar**: `cat /sys/kernel/debug/dri/*/crtc-0/amdgpu_current_colorspace`, como root, da
+  `BT2020_RGB`; con el limitado da un error, porque el kernel no lo reconoce.
+- Probado poniéndolo a mano desde otra consola. Falta probar el servicio en un arranque.
