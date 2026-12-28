@@ -425,6 +425,10 @@
         // y el portal de COSMIC pone los diálogos, con miniaturas.
         "xdg-desktop-portal-gtk", "breeze", "xdg-desktop-portal-cosmic",
 
+        // ALT+TAB y vista de escritorios en Hyprland (de [chaotic-aur]), decisiones
+        // §28.
+        "hyprshell",
+
         // Terminal, a prueba frente a alacritty (en su grupo).
         "cosmic-terminal",
 

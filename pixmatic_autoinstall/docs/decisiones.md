@@ -1913,3 +1913,13 @@ Decisiones del usuario, en `hyprland.lua` (chezmoi) y probadas en el sistema ins
 - **`binds:scroll_event_delay = 0`**: con los 300 ms por defecto, el segundo toque rápido
   de `SUPER+rueda` no cambia de escritorio y le llega a la aplicación.
 - El diálogo de COSMIC no se cierra con `SUPER+C`; sí con `Escape` o «Cancelar».
+- **`hyprshell`** (de `[chaotic-aur]`), porque Hyprland no trae ninguno de los dos:
+  `ALT+TAB` cambia de ventana, por uso reciente, y `SUPER+ALT` muestra los escritorios en
+  uso. Con iconos y títulos, sin miniaturas; el usuario lo prefirió a buscar una alternativa
+  que las tenga (`quickshell-overview`). `hyprexpo` ya no está en los plugins oficiales.
+  - Lo lanza `hyprland.lua` (`hyprland.start`): su servicio de usuario depende de
+    `graphical-session.target`, que `start-hyprland` no activa. Si falla, no se reinicia.
+  - Configuración en `~/.config/hyprshell/config.ron` (chezmoi). Sin ese fichero entra en
+    un bucle que llena el registro. De su lanzador solo se dejan las aplicaciones.
+  - Registra él los atajos en Hyprland: tras recargar la configuración tardan unos 2 s en
+    volver.
