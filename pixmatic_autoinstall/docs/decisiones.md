@@ -1942,10 +1942,16 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
 - **`SUPER` a secas** lo pone por encima de las ventanas. El atajo es al soltar la tecla, y
   entonces Hyprland 0.57.2 solo envía «released» (`onReleased` en el QML); el segundo
   argumento de `hl.dsp.global` que describe la wiki aún no existe en esa versión.
+- **Reloj, bandeja del sistema y ventanas abiertas**: arriba en el centro, arriba a la derecha
+  y abajo en el centro. Solo se ven con el lanzador (el usuario): una barra fija marcaría el
+  OLED. Sin bandeja, las aplicaciones que se minimizan a ella quedaban invisibles. Para ir a
+  una ventana se cambia antes de escritorio: Hyprland no la enfoca mientras el lanzador tiene
+  el teclado.
 - **OLED**: fondo negro, y los iconos se desvanecen tras 60 s sin actividad.
 - **Riesgo**: `quickshell` avisa de que puede fallar si se actualiza Qt y no se recompila (hoy,
   compilado con Qt 6.12.0 y el sistema con 6.12.1). Si se cae, no se reinicia: queda el fondo
   de Hyprland, y `SUPER+Q` y `SUPER+ALT` siguen funcionando.
+  Visto: fallo de segmentación al cerrarlo (`qs kill`) tras recargar cambios, no en uso.
 - **Escritorios**: animación `slide` en vez de `fade`, que transparentaba el fondo al cambiar.
   `SUPER+rueda` es circular y desliza siempre en el mismo sentido; `workspace_wraparound` solo
   se activa durante el salto entre extremos, porque con dos escritorios invierte todos.
