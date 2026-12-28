@@ -80,8 +80,8 @@
     "locale": "es_ES.UTF-8",
 
     // Distribución de teclado del entorno gráfico
-    // (/etc/X11/xorg.conf.d/00-keyboard.conf y, con Hyprland, kb_layout en
-    // ~/.config/hypr/hyprland.lua del usuario).
+    // (/etc/X11/xorg.conf.d/00-keyboard.conf). La de Hyprland no sale de aquí:
+    // es kb_layout en su hyprland.lua, que viene de chezmoi.
     // Valores: los de "localectl list-x11-keymap-layouts" ("es", "us",
     // "latam"...).
     "xkbmap": "es",
@@ -285,10 +285,8 @@
         // Escritorio. Desviación (decisiones §7): sin Noctalia
         // (cachyos-hypr-noctalia) ni SDDM ni ningún otro greeter: el usuario
         // entra solo en tty1 (getty con --autologin) y su login de fish
-        // lanza start-hyprland. Sin dotfiles en /etc/skel, el usuario recibe la
-        // config de ejemplo de Hyprland (/usr/share/hypr/hyprland.lua) con
-        // alacritty como terminal si está instalado y la distribución de
-        // "xkbmap" (los oficiales la dejan en "us"). Pendiente de la Fase 3:
+        // lanza start-hyprland. Su configuración, hyprland.lua, viene del
+        // repo de chezmoi: el instalador no la crea. Pendiente de la Fase 3:
         // aplicaciones y tema de Omarchy.
         "Hyprland": {
             "hyprland": true,

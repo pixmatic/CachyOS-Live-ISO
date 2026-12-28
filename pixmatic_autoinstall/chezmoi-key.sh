@@ -11,10 +11,15 @@
 #                                       y comprueba que cifra y descifra
 #   ./pixmatic_autoinstall/chezmoi-key.sh restore           lo mismo, y deja la
 #                                       clave en ~/.config/chezmoi/key.txt
+#   ./pixmatic_autoinstall/chezmoi-key.sh deploy-key        crea la clave SSH con la
+#                                       que el primer arranque clona los dotfiles,
+#                                       la mete en el contenedor y registra la
+#                                       pública en GitHub (gh), de solo lectura
 #
 # Deja dos ficheros, los dos para Git:
-#   chezmoi.luks   la clave privada: una línea al principio del volumen,
-#                  rellena con ceros hasta 4096 bytes, sin sistema de ficheros
+#   chezmoi.luks   las claves privadas, sin sistema de ficheros: la de age en los
+#                  primeros 4096 bytes del volumen y la de SSH en los siguientes,
+#                  rellenas con ceros
 #   chezmoi.pub    la clave pública, para la configuración de chezmoi
 #
 # La clave sin cifrar solo pasa por un tmpfs (salvo con restore), y nunca se muestra.
@@ -24,6 +29,8 @@ umask 077
 
 out="$(dirname "$(realpath "$0")")/components/installer/archiso/airootfs/usr/local/share/pixmatic/chezmoi"
 mapper="pixmatic-chezmoi"
+dotfiles="pixmatic/dotfiles"
+deploy_title="pixmatic-firstboot"
 
 step() { printf '\n==> %s\n' "$*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
@@ -75,6 +82,22 @@ load_key() {  # <clave pública>
     [[ $(echo pixmatic | chezmoi -c "${work}/chezmoi.toml" encrypt \
         | chezmoi -c "${work}/chezmoi.toml" decrypt) == pixmatic ]] \
         || die "la clave privada no corresponde a $1"
+}
+
+# Lee la clave SSH del volumen abierto; falla si no hay. Lo que no se ha escrito
+# nunca no son ceros, sino ruido: se mira cómo empieza.
+load_deploy_key() {
+    sudo dd if="/dev/mapper/${mapper}" bs=4096 skip=1 count=1 status=none | tr -d '\0' > "${work}/deploy"
+    [[ $(head -c 35 "${work}/deploy" | tr -d '\0') == "-----BEGIN OPENSSH PRIVATE KEY-----" ]] || return 1
+    ssh-keygen -y -P '' -f "${work}/deploy" > "${work}/deploy.pub" \
+        || die "la clave SSH del contenedor no es válida"
+}
+
+open_box() {  # <contenedor> [opciones de cryptsetup]
+    one_key || exit 1
+    echo "Escribe el PIN de la llave y tócala cuando parpadee."
+    sudo cryptsetup open "${@:2}" --token-only --token-type systemd-fido2 "$1" "${mapper}"
+    opened=1
 }
 
 create() {  # <llaves>
@@ -139,13 +162,50 @@ create() {  # <llaves>
 
 check() {
     [[ -f ${out}/chezmoi.luks && -f ${out}/chezmoi.pub ]] || die "no hay ninguna clave: usa create"
-    one_key || exit 1
-    echo "Escribe el PIN de la llave y tócala cuando parpadee."
-    sudo cryptsetup open --readonly --token-only --token-type systemd-fido2 \
-        "${out}/chezmoi.luks" "${mapper}"
-    opened=1
+    open_box "${out}/chezmoi.luks" --readonly
     load_key "${out}/chezmoi.pub"
     echo "Correcto: la llave abre el contenedor y la clave corresponde a chezmoi.pub"
+    if load_deploy_key; then
+        echo "Clave SSH de los dotfiles: $(ssh-keygen -lf "${work}/deploy.pub")"
+    else
+        echo "Sin clave SSH de los dotfiles (deploy-key)"
+    fi
+}
+
+deploy_key() {
+    local img="${work}/chezmoi.luks" ids id
+    [[ -f ${out}/chezmoi.luks && -f ${out}/chezmoi.pub ]] || die "no hay ninguna clave: usa create"
+    type -P gh > /dev/null || die "falta gh"
+    deploy_ids() {
+        gh api "repos/${dotfiles}/keys" --jq ".[] | select(.title == \"${deploy_title}\") | .id"
+    }
+    ids="$(deploy_ids)"
+    [[ -z ${ids} ]] || die "${dotfiles} ya tiene la clave ${deploy_title}; para cambiarla, bórrala antes: gh repo deploy-key delete ${ids%%$'\n'*} -R ${dotfiles}"
+
+    # Sobre una copia: la de ${out} solo se sustituye si todo ha ido bien
+    install -m600 "${out}/chezmoi.luks" "${img}"
+    open_box "${img}"
+    load_key "${out}/chezmoi.pub"
+    ssh-keygen -q -t ed25519 -N '' -C "${deploy_title}" -f "${work}/new"
+    cp "${work}/new" "${work}/block"
+    truncate -s 4096 "${work}/block"
+    sudo dd if="${work}/block" of="/dev/mapper/${mapper}" bs=4096 seek=1 conv=fsync,notrunc status=none
+    load_key "${out}/chezmoi.pub"
+    load_deploy_key && cmp -s "${work}/new" "${work}/deploy" || die "la clave SSH no se ha guardado bien"
+    sudo cryptsetup close "${mapper}"
+    opened=""
+
+    step "Registrando la clave pública en ${dotfiles}"
+    gh repo deploy-key add "${work}/new.pub" -R "${dotfiles}" -t "${deploy_title}"
+    id="$(deploy_ids)"
+    # Solo con esta clave: ni ~/.ssh/config, ni agente, ni las demás
+    if ! GIT_SSH_COMMAND="ssh -F /dev/null -i ${work}/new -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes" \
+            git ls-remote "git@github.com:${dotfiles}.git" HEAD; then
+        gh repo deploy-key delete "${id}" -R "${dotfiles}" || true
+        die "la clave no da acceso a ${dotfiles}; chezmoi.luks no ha cambiado"
+    fi
+    install -m644 "${img}" "${out}/chezmoi.luks"
+    step "Listo: chezmoi.luks tiene la clave SSH (falta en Git)"
 }
 
 # chezmoi la necesita para descifrar y también para cifrar
@@ -168,5 +228,6 @@ case "${1:-}" in
         ;;
     check) (( $# == 1 )) || die "check no admite argumentos"; check ;;
     restore) (( $# == 1 )) || die "restore no admite argumentos"; restore ;;
-    *) echo "Uso: ${0##*/} create [llaves] | check | restore" >&2; exit 1 ;;
+    deploy-key) (( $# == 1 )) || die "deploy-key no admite argumentos"; deploy_key ;;
+    *) echo "Uso: ${0##*/} create [llaves] | check | restore | deploy-key" >&2; exit 1 ;;
 esac
