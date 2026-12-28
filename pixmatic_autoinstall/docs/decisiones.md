@@ -533,7 +533,8 @@ añade estos repos.
     comparativas públicas, más rápido en RDNA 4 salvo con contextos largos; su
     servicio no se activa) y `lmstudio-bin`, del AUR (§21). De
     COSMIC, además: `cosmic-monitor` y, a prueba, `cosmic-viewer` (frente a
-    `qimgv-git`) y `cosmic-terminal` (frente a `alacritty`).
+    `qimgv-git`). `cosmic-terminal`, a prueba frente a `alacritty`, se
+    quitó el 2026-12-28 (§30).
     `playerctl`, para las teclas de reproducción de la config de ejemplo de
     Hyprland. Portapapeles: `copyq`. Máquinas virtuales: `virt-manager`,
     `qemu-desktop`, `libvirt` y `swtpm`, con `dnsmasq` a `true` en su grupo
@@ -577,7 +578,8 @@ añade estos repos.
     Donde pacman haría elegir, `--noconfirm` toma la opción por defecto,
     la de pulsar Intro en Hello: con nuestra lista, solo `ttf-font-nerd`
     (de `goverlay`), que sale `otf-atkinsonhyperlegiblemono-nerd` (con
-    `ttf-meslo-nerd` instalado, como en Calamares, no preguntaría);
+    `ttf-meslo-nerd` instalado, como en Calamares, no preguntaría; desde
+    el 2026-12-28 lo cumplen las fuentes de `extra_packages`, §30);
     `xdg-desktop-portal-impl` (de Lutris) lo cumple
     `xdg-desktop-portal-gtk`, que entra en la misma operación. Requiere
     `[multilib]` (activo, como en Calamares). Por defecto, `false`; en
@@ -1964,3 +1966,28 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
 - **Escritorios**: animación `slide` en vez de `fade`, que transparentaba el fondo al cambiar.
   `SUPER+rueda` es circular y desliza siempre en el mismo sentido; `workspace_wraparound` solo
   se activa durante el salto entre extremos, porque con dos escritorios invierte todos.
+
+## 30. Alacritty (2026-12-28)
+
+Decisiones del usuario, en `~/.config/alacritty/alacritty.toml` (chezmoi) y probadas en el
+sistema instalado; falta una instalación limpia.
+
+- **Terminal elegida**: `alacritty`; `cosmic-terminal` ya no se instala.
+- **Colores**: Gruvbox oscuro clásico con el fondo `#1f1714` en lugar del suyo (`#282828`):
+  rojizo, con el brillo del fondo por defecto (`#181818`) y menos azul, por el panel OLED.
+- **Fuente**: JetBrains Mono al tamaño por defecto, 11.25 (`ttf-jetbrains-mono-nerd`, con
+  iconos). Alacritty no dibuja ligaduras, y el usuario prefirió renunciar a ellas a cambiar de
+  terminal.
+- **Historial** de 50 000 líneas (por defecto, 10 000). Sin márgenes, como viene.
+- **`Ctrl+C` copia y `Ctrl+V` pega** (el usuario), como en las demás aplicaciones. Con `Shift`
+  se envían al programa los originales: `^C` para interrumpir y `^V`. No cambia en los modos vi
+  y búsqueda de Alacritty (salvo pegar en la búsqueda).
+  En los programas a pantalla completa (micro, vim, less) es al revés, como viene por defecto:
+  sin `Shift` llegan al programa. Si no, `Ctrl+C` no llegaba a micro, que no copiaba, y se
+  seguía pegando lo anterior.
+- **`Ctrl+X` en fish corta** la orden sin ejecutar: la copia y la borra (por defecto solo la
+  copia). En `~/.config/fish/conf.d/cut.fish` (chezmoi).
+- **fish sin texto de bienvenida**: `~/.config/fish/conf.d/greeting.fish` (chezmoi).
+- **`ttf-firacode-nerd`**: para VS Code, que se configurará más adelante.
+- Las dos fuentes van en `extra_packages` y cumplen `ttf-font-nerd`, así que `goverlay` ya no
+  trae `otf-atkinsonhyperlegiblemono-nerd` (§8).

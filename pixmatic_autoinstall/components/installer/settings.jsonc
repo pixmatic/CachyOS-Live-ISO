@@ -381,8 +381,8 @@
     // chwd después; si no, pacman elegiría nvidia-390xx-utils): el
     // resultado es el mismo que con Hello. Donde pacman haría
     // elegir entre paquetes equivalentes, toma su opción por defecto (la de
-    // pulsar Intro): la fuente nerd de goverlay sale
-    // otf-atkinsonhyperlegiblemono-nerd, salvo que ya haya otra instalada.
+    // pulsar Intro): la fuente nerd de goverlay saldría
+    // otf-atkinsonhyperlegiblemono-nerd, pero ya hay otras en extra_packages.
     // Valores: true | false. Por defecto: false.
     "gaming_packages": true,
 
@@ -429,8 +429,10 @@
         // escritorios, bandeja y notificaciones, decisiones §29.
         "quickshell",
 
-        // Terminal, a prueba frente a alacritty (en su grupo).
-        "cosmic-terminal",
+        // Fuentes con iconos (Nerd Fonts), decisiones §30: JetBrains Mono para
+        // alacritty y Fira Code para VS Code. Con ellas, gaming_packages ya no
+        // trae otf-atkinsonhyperlegiblemono-nerd.
+        "ttf-jetbrains-mono-nerd", "ttf-firacode-nerd",
 
         // Monitor del sistema.
         "cosmic-monitor",

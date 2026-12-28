@@ -79,6 +79,8 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       para OLED (2026-12-28, decisiones §28).
 - [x] Con `quickshell`: lanzador en lugar del fondo, reloj, bandeja, notificaciones y vista
       de escritorios (2026-12-28, decisiones §29).
+- [x] Alacritty: colores, fuente, historial, copiar y pegar; y en fish, `Ctrl+X` y sin texto
+      de bienvenida (2026-12-28, decisiones §30). Falta en una instalación limpia.
 - [ ] `pam_pixmatic` con `hyprpolkitagent` (decisiones §17): un espacio como
       «usar llave», y no pasar del PIN a la llave tras un fallo. Hasta
       entonces, polkit con el PIN.
@@ -100,7 +102,7 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       (decisiones §21; necesita `hyprpolkitagent` en marcha).
 - [ ] Elegir visor de imágenes: `qimgv-git` o `cosmic-viewer` (el usuario); si
       ninguno convence, empaquetar XnView MP.
-- [ ] Elegir terminal: `alacritty` o `cosmic-terminal` (el usuario).
+- [x] Elegir terminal: `alacritty` (2026-12-28, decisiones §30).
 - [ ] Elegir reproductor de vídeo: `mpv` con `mpv-uosc` o `mpc-qt` (el
       usuario), y configurarlo para calidad de imagen. `mpv-uosc` no se
       carga solo: instala en `/usr/share/mpv`, y mpv solo mira `/etc/mpv` y
