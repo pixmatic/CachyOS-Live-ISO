@@ -9,13 +9,15 @@
 #   ./pixmatic_autoinstall/chezmoi-key.sh create [llaves]   por defecto, 3
 #   ./pixmatic_autoinstall/chezmoi-key.sh check             lo abre con una llave
 #                                       y comprueba que cifra y descifra
+#   ./pixmatic_autoinstall/chezmoi-key.sh restore           lo mismo, y deja la
+#                                       clave en ~/.config/chezmoi/key.txt
 #
 # Deja dos ficheros, los dos para Git:
 #   chezmoi.luks   la clave privada: una línea al principio del volumen,
 #                  rellena con ceros hasta 4096 bytes, sin sistema de ficheros
 #   chezmoi.pub    la clave pública, para la configuración de chezmoi
 #
-# La clave sin cifrar solo pasa por un tmpfs, y nunca se muestra.
+# La clave sin cifrar solo pasa por un tmpfs (salvo con restore), y nunca se muestra.
 
 set -Eeuo pipefail
 umask 077
@@ -146,11 +148,25 @@ check() {
     echo "Correcto: la llave abre el contenedor y la clave corresponde a chezmoi.pub"
 }
 
+# chezmoi la necesita para descifrar y también para cifrar
+restore() {
+    local dest="${HOME}/.config/chezmoi/key.txt"
+    check
+    if [[ -e ${dest} ]]; then
+        cmp -s "${work}/key.txt" "${dest}" || die "${dest} ya existe y es otra clave; no se sustituye"
+        echo "${dest} ya tiene esta clave"
+        return 0
+    fi
+    install -Dm600 "${work}/key.txt" "${dest}"
+    echo "Clave en ${dest}"
+}
+
 case "${1:-}" in
     create)
         [[ $# -le 2 && ${2:-3} =~ ^[1-7]$ ]] || die "número de llaves: de 1 a 7"
         create "${2:-3}"
         ;;
     check) (( $# == 1 )) || die "check no admite argumentos"; check ;;
-    *) echo "Uso: ${0##*/} create [llaves] | check" >&2; exit 1 ;;
+    restore) (( $# == 1 )) || die "restore no admite argumentos"; restore ;;
+    *) echo "Uso: ${0##*/} create [llaves] | check | restore" >&2; exit 1 ;;
 esac

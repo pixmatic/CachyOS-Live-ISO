@@ -1810,7 +1810,8 @@ privada tiene que sobrevivir a las reinstalaciones, que formatean `$HOME`.
   que cambiar la clave de `age` y los propios secretos. Y sin ninguna de las tres llaves, la
   clave se pierde.
 - **Lo crea `chezmoi-key.sh`**, una sola vez; no sustituye una clave que ya exista. `check`
-  lo abre con una llave y comprueba que la clave corresponde a `chezmoi.pub`, la pública.
+  lo abre con una llave y comprueba que la clave corresponde a `chezmoi.pub`, la pública. `restore`, además, la deja en
+  `~/.config/chezmoi/key.txt` (600): chezmoi la necesita también para cifrar.
 - **4 MB**, no los 20 de `db.luks`: git guarda una copia entera por cada cambio. Zona de
   ranuras de 2 MB (caben 8) en lugar de 16, y la clave escrita al principio del volumen, sin
   sistema de ficheros.
