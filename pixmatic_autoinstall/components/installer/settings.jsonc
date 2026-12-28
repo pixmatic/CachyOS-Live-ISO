@@ -306,10 +306,10 @@
         // No es de Calamares (excepción pedida por el usuario, decisiones §8):
         // utilidades del ecosistema de Hyprland. Aquí solo se instalan: el
         // script no las arranca, configura ni les pone atajos (pendiente de la
-        // Fase 3). hyprlauncher ya tiene SUPER+R en la config de ejemplo.
+        // Fase 3). hyprlauncher, no: se usa el lanzador de hyprshell (decisiones §28).
         "Hyprland ecosystem": {
             // Lanzador de aplicaciones.
-            "hyprlauncher": true,
+            "hyprlauncher": false,
             // Compartir pantalla y ventanas.
             "xdg-desktop-portal-hyprland": true,
             // Ventana de autenticación de polkit. Con PIN del TPM inscrito, no

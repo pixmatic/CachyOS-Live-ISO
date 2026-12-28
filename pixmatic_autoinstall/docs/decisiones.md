@@ -360,7 +360,7 @@ añade estos repos.
     `local terminal = "kitty"` por `"alacritty"` si `alacritty` está y
     `kitty` no, y añade el `kb_layout` como arriba. `SUPER+E` abre
     `dolphin` (instalado desde el 2026-12-27, §8); `SUPER+R`,
-    `hyprlauncher` (ídem).
+    `hyprlauncher` (ídem; retirado el 2026-12-28, §28).
   - **`hyprland.lua` pasa a ser de chezmoi** (el usuario, 2026-12-28); su primera
     versión es la que generaba el script, que ya no lo crea ni le pone el teclado.
     El `kb_layout` va ahora en ese fichero, no sale de `xkbmap`. Lo pone el
@@ -541,13 +541,14 @@ añade estos repos.
     `podman-compose`; `distrobox` con `distroshelf`. Además, `gaming_packages` a `true`.
   - **Grupo *Hyprland ecosystem*** (2026-12-27, decisión del usuario): segunda
     excepción a replicar Calamares, con las utilidades del ecosistema. A
-    `true`: `hyprlauncher`, `xdg-desktop-portal-hyprland`,
+    `true`: `xdg-desktop-portal-hyprland`,
     `hyprpolkitagent`, `hyprlock`, `hyprshot`, `hyprpaper`, `hyprpwcenter`,
-    `hyprshutdown` y `hyprsunset`; a `false`: `hypridle`, `hyprpicker` y
-    `hyprpm`. Por ahora solo se instalan: falta decidir su arranque,
-    configuración y atajos (fases.md). `hyprpolkitagent` trae un servicio de
-    usuario ligado a `graphical-session.target`, que `start-hyprland` a
-    secas no activa: habrá que lanzarlo desde `hyprland.lua`.
+    `hyprshutdown` y `hyprsunset`; a `false`: `hypridle`, `hyprpicker`,
+    `hyprpm` y, desde el 2026-12-28, `hyprlauncher` (§28). Por ahora solo se
+    instalan: falta decidir su arranque, configuración y atajos (fases.md).
+    `hyprpolkitagent` trae un servicio de usuario ligado a
+    `graphical-session.target`, que `start-hyprland` a secas no activa: habrá
+    que lanzarlo desde `hyprland.lua`.
   - **`gaming_packages`** (2026-11-23, decisión del usuario; sustituye al
     grupo *Gaming* del mismo día, que listaba las librerías de
     `cachyos-gaming-meta`): una sola opción que reproduce el botón *Install
@@ -1904,7 +1905,7 @@ Decisiones del usuario, en `hyprland.lua` (chezmoi) y probadas en el sistema ins
   vacío, se queda en él), a pantalla completa. No afecta a las que nacen flotantes ni a las
   modales. A las que hace flotar otra regla sí: esa regla tiene que llevar además
   `workspace = "unset"` e ir después, como la de los diálogos de archivos (§27).
-- **`SUPER+T`**: la siguiente ventana se abre en mosaico en el escritorio actual. Desactiva
+- **`SUPER+TAB`**: la siguiente ventana se abre en mosaico en el escritorio actual. Desactiva
   la regla anterior hasta que se abre una ventana no flotante; pulsado otra vez, lo cancela.
 - **Mosaico sin huecos, esquinas redondeadas ni sombra**, pensando en el panel OLED: borde
   de 4 gris oscuro en la activa y negro en las demás, y las inactivas un 15 % más oscuras
@@ -1921,5 +1922,7 @@ Decisiones del usuario, en `hyprland.lua` (chezmoi) y probadas en el sistema ins
     `graphical-session.target`, que `start-hyprland` no activa. Si falla, no se reinicia.
   - Configuración en `~/.config/hyprshell/config.ron` (chezmoi). Sin ese fichero entra en
     un bucle que llena el registro. De su lanzador solo se dejan las aplicaciones.
+  - Su lanzador, en `SUPER+ALT`, sustituye a `hyprlauncher`: ya no se instala, y `SUPER+R`
+    queda libre (el usuario).
   - Registra él los atajos en Hyprland: tras recargar la configuración tardan unos 2 s en
     volver.
