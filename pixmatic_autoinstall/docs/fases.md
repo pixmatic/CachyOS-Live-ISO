@@ -387,4 +387,9 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
 - [ ] `/etc` con **etckeeper**: no restaura nada; el script de primer arranque hace
       `init` y commits en sus distintas fases, y habilita `etckeeper.timer`
       (decisiones §22). Falta probarlo en una instalación.
-- [ ] `$HOME` con **chezmoi** (dotfiles).
+- [ ] `$HOME` con **chezmoi** (dotfiles):
+  - [x] `chezmoi-key.sh`: crea la clave de `age` en `chezmoi.luks` (2026-12-28, decisiones
+        §26). Probado con llaves simuladas.
+  - [ ] Crear la clave con las tres llaves reales (el usuario) y versionarla.
+  - [ ] Abrirla en el instalador y ejecutar `chezmoi init --apply` en el primer arranque.
+  - [ ] Repo de dotfiles: qué gestionar, qué cifrar y qué dejar fuera.

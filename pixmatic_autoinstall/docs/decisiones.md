@@ -1701,7 +1701,8 @@ aplicación.
       clave privada `db`, fuera de `/etc` para que etckeeper no la versione (§18).
    4. **Secretos**: en principio, nunca en este repo (es público), el repo de etckeeper
       solo local (contiene `shadow` y las claves de host SSH) y en chezmoi, cifrados o
-      fuera. Se verá caso por caso.
+      fuera. Se verá caso por caso. Excepción: `chezmoi.luks` (§26), que solo abren las
+      llaves FIDO2.
    5. **Ficheros que la propia aplicación reescribe**: no entran en chezmoi y, en
       principio, no se editan: normalmente no están pensados para modificarse. Se valora
       en cada caso cómo configurar esa aplicación.
@@ -1794,3 +1795,30 @@ Decisión del usuario; **falta probarlo en una instalación**.
   `bash tpm-setup` lo para la comprobación del propio script.
   `setup-pin` sigue en 755: se relanza con `sudo` si hace falta.
 - Necesita `tpm2-tools`, en `extra_packages`; si no está, el script lo dice y termina.
+
+## 26. Clave de age para los secretos de chezmoi (2026-12-28)
+
+Los secretos del repo de dotfiles se cifran con `age` (chezmoi ya lo trae). La clave
+privada tiene que sobrevivir a las reinstalaciones, que formatean `$HOME`.
+
+- **En un contenedor LUKS2 propio, `chezmoi.luks`** (el usuario), como `db.luks` (§18):
+  lo abre cualquiera de las tres llaves FIDO2, con PIN y toque.
+- **Versionado en este repo, que es público** (el usuario): así se puede recuperar siempre
+  con las llaves. No tiene contraseña ni clave de recuperación; cada ranura se abre con un
+  secreto aleatorio de 256 bits que solo da la llave, así que no hay nada que adivinar.
+  A cambio, lo publicado no se puede retirar: si alguien se hace con una llave y su PIN, hay
+  que cambiar la clave de `age` y los propios secretos. Y sin ninguna de las tres llaves, la
+  clave se pierde.
+- **Lo crea `chezmoi-key.sh`**, una sola vez; no sustituye una clave que ya exista. `check`
+  lo abre con una llave y comprueba que la clave corresponde a `chezmoi.pub`, la pública.
+- **4 MB**, no los 20 de `db.luks`: git guarda una copia entera por cada cambio. Zona de
+  ranuras de 2 MB (caben 8) en lugar de 16, y la clave escrita al principio del volumen, sin
+  sistema de ficheros.
+- **En el overlay del instalador** (`/usr/local/share/pixmatic/chezmoi/` en el live), así
+  que llega a la ISO sin cambiar `build.sh`.
+- **Descartado**: guardarla en la cabecera LUKS2 del disco, cifrada con la clave maestra (no
+  convence al usuario); cifrarla con el propio `age` (una frase larga en cada instalación, o
+  un complemento para FIDO2 que no está en los repos).
+
+Pendiente: abrirlo en el instalador, junto a `db.luks`, y aplicar chezmoi en el primer
+arranque.
