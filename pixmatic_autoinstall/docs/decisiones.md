@@ -1914,6 +1914,8 @@ Decisiones del usuario, en `hyprland.lua` (chezmoi) y probadas en el sistema ins
 - **`SUPER+Z`**: la ventana activa, a un escritorio nuevo a la derecha.
 - **Numeración siempre seguida** (el usuario): al crearse o vaciarse un escritorio se
   renumeran. `SUPER+número` indica, por tanto, la posición y no una aplicación concreta.
+- **Al cerrar la última ventana del escritorio actual** se va al de la izquierda, o al de la
+  derecha si era el primero (el usuario, 2026-12-29). El lanzador solo sale si no queda otro.
 - **Mosaico sin huecos, esquinas redondeadas ni sombra**, pensando en el panel OLED: borde
   de 4 gris oscuro en la activa y negro en las demás, y las inactivas un 15 % más oscuras
   (`dim_inactive`). Una ventana sola no lleva borde (`w[tv1]`). Las flotantes conservan un
