@@ -1,6 +1,7 @@
 installed hyprland || return 0
 
 # hyprland.lua (terminal, teclado…) es de chezmoi (decisiones §7): aquí no se crea.
+# Es el último módulo: si falla otro, entrar en tty1 no lanza Hyprland.
 
 # El login de fish en tty1 lanza Hyprland (el Exec= de hyprland.desktop). Sin
 # "exec": al salir de Hyprland se queda la consola.
