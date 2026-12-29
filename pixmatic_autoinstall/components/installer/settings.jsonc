@@ -405,9 +405,9 @@
     // Valores: array de nombres de paquete. Por defecto: [].
     "extra_packages": [
         // Sistema. polkit: sin él, logind no deja a Hyprland cambiar de consola
-        // (Ctrl+Alt+F2), decisiones §7. playerctl: lo usan las teclas de
-        // reproducción en la config de ejemplo de Hyprland. tpm2-tools: para
-        // diagnosticar el TPM (PCR, SRK, bloqueo por fallos).
+        // (Ctrl+Alt+F2), decisiones §7. playerctl: para diagnosticar los
+        // reproductores; las teclas multimedia ya no lo usan (decisiones §33).
+        // tpm2-tools: para diagnosticar el TPM (PCR, SRK, bloqueo por fallos).
         "polkit", "playerctl", "tpm2-tools",
 
         // Consola: directorios en árbol.
@@ -447,8 +447,9 @@
         "notepadnext", "cosmic-text-editor", "visual-studio-code-bin",
 
         // Vídeo, a prueba: mpv con la interfaz mpv-uosc, o mpc-qt (estos dos,
-        // de [chaotic-aur]).
-        "mpv", "mpv-uosc", "mpc-qt",
+        // de [chaotic-aur]). mpv-mpris: para que mpv atienda las teclas
+        // multimedia (decisiones §33).
+        "mpv", "mpv-uosc", "mpv-mpris", "mpc-qt",
 
         // Imágenes, a prueba: qimgv-git (de [chaotic-aur]; la estable no está
         // en los repos) o cosmic-viewer.

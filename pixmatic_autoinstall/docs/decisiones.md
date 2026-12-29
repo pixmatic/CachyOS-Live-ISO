@@ -2047,3 +2047,28 @@ Decisiones del usuario, probadas en el sistema instalado; falta una instalación
 - Los cuatro ficheros de PipeWire y WirePlumber van en `~/.config` (chezmoi).
 - **Comprobar**: `aplay -l` solo muestra `SMSL USB AUDIO`, y
   `/proc/asound/card0/pcm0p/sub0/status` dice `RUNNING` sin nada sonando.
+
+## 33. Teclas multimedia (2026-12-29)
+
+Reglas del usuario, en `~/.config/quickshell/desktop/Media.qml` (chezmoi). Antes, `playerctl` sin
+indicar aplicación elegía la primera de su lista.
+
+| | Sin `SUPER` | Con `SUPER` |
+|---|---|---|
+| Suena una | esa | esa |
+| Suenan varias, play/pausa | las pausa todas | las pausa todas |
+| Suenan varias, pista | la última que sonó, sin navegadores | nada |
+| No suena nada | la última que sonó y siga abierta, sin navegadores | la última que sonó, también navegadores |
+
+- **Que suenen varias es siempre un accidente** (el usuario): por eso play lo para todo, y al
+  volver a pulsarlo sigue solo la prioritaria.
+- Tras pausar un vídeo del navegador, play sin `SUPER` no lo reanuda: va a la última aplicación que
+  no sea navegador. El usuario lo prefirió a una excepción.
+- **Sonar** es enviar audio a PipeWire, con 2 s de margen entre canciones. Un vídeo silenciado no
+  cuenta, ni lo que no se controla por MPRIS (juegos, avisos). Un navegador cuenta como una sola
+  aplicación.
+- El historial se pierde al reiniciar Quickshell: hasta que algo suene, las teclas no hacen nada.
+- `mpv` necesita el paquete `mpv-mpris`.
+- Atajos globales de Quickshell (`MediaKeys.qml`, `hyprland.lua`): si se cae, estas teclas no
+  funcionan.
+- Las reglas están probadas con reproductores simulados.
