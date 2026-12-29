@@ -1,5 +1,7 @@
 # Clones de upstream para auditar (ver docs/codigo-referencia.md)
 /upstream-src/
+# Código auditado que upstream podría dejar de servir
+/upstream-saved/
 
 # Perfiles privados (p. ej. con contraseñas reales en settings.jsonc); ver docs/build.md
 /profiles/*-local/

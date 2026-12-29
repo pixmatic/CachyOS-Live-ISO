@@ -69,6 +69,7 @@ perfil vacío produce la ISO oficial de escritorio. Detalle en
 - `docs/` — auditorías de los instaladores oficiales, comparaciones,
   decisiones y el protocolo de sincronización con upstream (índice en
   `docs/README.md`).
+- `clone-upstream-src.sh` — vuelve a clonar `upstream-src/`.
 - `upstream-src/` — clones de los repos de upstream que se auditan
   (Calamares, New-Cli-Installer, PKGBUILDS, Omarchy…). Ignorado por git
   (`.gitignore`); no se incluye en la ISO.

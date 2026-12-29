@@ -7,6 +7,11 @@ actualizan con `git pull`/`git fetch`. Son clones parciales
 (`--filter=blob:none`): no usar comandos que lean blobs de todo el árbol
 (`git ls-tree -l`, `git grep` sobre la historia…), porque disparan descargas.
 
+`clone-upstream-src.sh` los vuelve a clonar en los commits de la tabla; si se cambia uno, hay
+que actualizarlo también allí. El Calamares auditado (`42a91ab23`) ya no está en ninguna rama:
+GitHub aún lo da por su SHA, y su código está además en `upstream-saved/` (ignorado por git; va
+en la copia de `sync-repos`, decisiones §34).
+
 Regla: se audita **lo que se empaqueta realmente**, no solo `master`.
 
 ## Clones (estado a 2026-11-16; Hyprland y Noctalia, 2026-11-21; niri, 2026-11-22; wiki de Hyprland, 2026-12-28)
