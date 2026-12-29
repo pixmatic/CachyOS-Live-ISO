@@ -2024,3 +2024,26 @@ sistema instalado; falta una instalación limpia.
 - Probado en un arranque real del sistema instalado (el usuario confirma que el negro apaga los
   píxeles), y se conserva al suspender y al apagar el televisor. Falta en una instalación
   limpia.
+
+## 32. Audio: todo por PipeWire al conversor USB (2026-12-29)
+
+Decisiones del usuario, probadas en el sistema instalado; falta una instalación limpia.
+
+- **Cadena**: PC → conversor USB a S/PDIF (SMSL PO100 2024) → coaxial → altavoces Edifier S1000MKII,
+  que llevan el DAC y el amplificador. Según su manual, solo admiten PCM a 44,1, 48, 96 y 192 kHz.
+- **48 kHz fijos** (`pipewire.conf.d/10-rates.conf`). Se probó a permitir también 44,1, 96 y 192: a
+  veces, al cambiar de frecuencia (YouTube a 48, Spotify a 44,1), el sonido tardaba cerca de un
+  segundo en salir. PipeWire cambia en menos de 50 ms; el resto se atribuye a que los altavoces se
+  resincronizan.
+- **Remuestreo a la máxima calidad**, 14 (por defecto, 4), en `client.conf.d` y
+  `pipewire-pulse.conf.d`. Solo actúa sobre lo que no viene a 48 kHz.
+- **Sin acceso exclusivo** (`wireplumber.conf.d/20-usb-no-exclusive.conf`): PipeWire mantiene el
+  conversor siempre abierto, enviando silencio, y no lo cede por D-Bus. Abrirlo por ALSA (`hw:`) da
+  «dispositivo ocupado». No es una barrera de seguridad: queda libre si PipeWire se para.
+- **Sin audio por HDMI**: `blacklist snd_hda_intel` en `/etc/modprobe.d/pixmatic-no-hdmi-audio.conf`
+  (módulo `66-hdmi-audio.sh`). Desactivarlo solo en WirePlumber no bastaba: ALSA seguía mostrando la
+  tarjeta. En este equipo solo la usa la gráfica; si se activa el audio de la placa base en la BIOS,
+  puede hacer falta quitarlo.
+- Los cuatro ficheros de PipeWire y WirePlumber van en `~/.config` (chezmoi).
+- **Comprobar**: `aplay -l` solo muestra `SMSL USB AUDIO`, y
+  `/proc/asound/card0/pcm0p/sub0/status` dice `RUNNING` sin nada sonando.
