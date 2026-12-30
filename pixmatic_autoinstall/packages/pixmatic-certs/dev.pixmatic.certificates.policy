@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
+<policyconfig>
+  <vendor>pixmatic</vendor>
+  <!-- Sin "_keep": polkit la recordaría para todos los certificados. La recuerda
+       pixmatic-certd, para ese programa y ese certificado. -->
+  <action id="dev.pixmatic.certificates.sign">
+    <description>Sign with a personal certificate</description>
+    <message>$(program) quiere usar el certificado de $(certificate)</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

@@ -1,0 +1,31 @@
+# Certificados personales (FNMT) en Chromium y Firefox, con cada uso autorizado
+# por polkit (docs/decisiones.md §35). Firefox lo carga por su política; en
+# Chromium lo registra el primer arranque, en el almacén NSS del usuario.
+pkgname=pixmatic-certs
+pkgver=0.1.1
+pkgrel=1
+pkgdesc='Personal certificates for the browsers, authorized with polkit'
+arch=(x86_64)
+url='https://github.com/pixmatic/CachyOS-Live-ISO'
+license=(GPL-3.0-or-later)
+depends=(glibc polkit libcrypto.so)
+# No en depends: makepkg lo exigiría para compilar, y no está en ningún repo
+optdepends=('pixmatic-auth: user allowed to use the certificates (required)')
+makedepends=(p11-kit)
+backup=(etc/firefox/policies/policies.json)
+source=(Makefile proto.h pixmatic-certd.c pixmatic-pkcs11.c dev.pixmatic.certificates.policy
+        pixmatic-certs.socket pixmatic-certs@.service firefox-policies.json)
+sha256sums=(SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)  # locales, versionados aquí
+
+build() {
+    # Sin -march=native (makepkg.conf de CachyOS): se instala en otro equipo
+    make -C "${srcdir}" CFLAGS="${CFLAGS/-march=native/-march=x86-64-v3}"
+}
+
+package() {
+    cd "${srcdir}"
+    install -Dm755 pixmatic-certd pixmatic-pkcs11.so -t "${pkgdir}/usr/lib/pixmatic/"
+    install -Dm644 dev.pixmatic.certificates.policy -t "${pkgdir}/usr/share/polkit-1/actions/"
+    install -Dm644 pixmatic-certs.socket pixmatic-certs@.service -t "${pkgdir}/usr/lib/systemd/system/"
+    install -Dm644 firefox-policies.json "${pkgdir}/etc/firefox/policies/policies.json"
+}

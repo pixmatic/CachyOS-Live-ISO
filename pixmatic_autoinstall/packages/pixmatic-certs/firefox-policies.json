@@ -1,0 +1,15 @@
+{
+  "policies": {
+    "SecurityDevices": {
+      "Add": {
+        "Certificados personales": "/usr/lib/pixmatic/pixmatic-pkcs11.so"
+      }
+    },
+    "Preferences": {
+      "network.http.tls-handshake-timeout": {
+        "Value": 180,
+        "Status": "default"
+      }
+    }
+  }
+}

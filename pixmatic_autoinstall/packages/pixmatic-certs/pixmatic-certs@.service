@@ -1,0 +1,42 @@
+[Unit]
+Description=Sign with a personal certificate
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/lib/pixmatic/pixmatic-certd
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+# Autorizaciones recordadas, compartidas entre instancias
+RuntimeDirectory=pixmatic-certs
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+# Lo que se puede tardar en autorizar, contando a quien espera a otra firma
+RuntimeMaxSec=300
+
+# Solo lo necesario: leer los certificados y hablar con polkit. CAP_SYS_PTRACE,
+# para saber qué programa llama (/proc/<pid>/exe)
+CapabilityBoundingSet=CAP_SYS_PTRACE
+DevicePolicy=closed
+LimitCORE=0
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
