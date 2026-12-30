@@ -89,7 +89,7 @@ mount_installed() {  # <disco>
     findmnt -R -o TARGET,SOURCE,OPTIONS "${mnt}"
 }
 
-# La clave es la del propio sistema (/var/lib/secureboot): no hace falta db.luks
+# La clave es la del propio sistema (/var/lib/secureboot): no hace falta secrets.luks
 sign_uki() {  # <disco>
     local uki="${mnt}/boot/EFI/BOOT/BOOTX64.EFI" f
     mount_installed "$1"

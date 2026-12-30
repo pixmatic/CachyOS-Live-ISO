@@ -9,7 +9,7 @@
 #   pixmatic_dir        pixmatic_autoinstall/
 #   pixmatic_build_dir  directorio en /run con cms.crt y cms.key, la clave de un
 #                       solo uso de esta build que firma el squashfs
-#   pixmatic_keys_dir   directorio con db.luks y db.pem
+#   pixmatic_keys_dir   directorio con secrets.luks y db.pem
 #   pixmatic_sign       1 = firmar la UKI con la db; 0 con build.sh -u
 bootmodes=('uefi.pixmatic-uki')
 # Con esto mkarchiso mete cms.crt en el initramfs (/codesign.crt) y firma
@@ -76,7 +76,7 @@ _make_bootmode_uefi.pixmatic-uki() {
 }
 
 # mkarchiso la llama al empezar a crear la imagen iso9660, con el squashfs ya
-# hecho y firmado: es el último paso, así que db.luks se abre solo un momento.
+# hecho y firmado: es el último paso, así que secrets.luks se abre solo un momento.
 _add_xorrisofs_options_uefi.pixmatic-uki() {
     _pixmatic_check_airootfs
     _pixmatic_install_uki
@@ -92,7 +92,7 @@ _pixmatic_check_airootfs() {
         -certfile "${cert_list[0]}" -CAfile "${cert_list[0]}" \
         || _msg_error "The squashfs signature is not valid" 1
     files="$(unsquashfs -l -d '' "${sfs}")"
-    ! grep -E '/(db|KEK|PK|cms)\.key$|/kek\.luks$' <<< "${files}" \
+    ! grep -E '/(db|KEK|PK|cms)\.key$|/kek\.luks$|\.p12$' <<< "${files}" \
         || _msg_error "Private keys in the squashfs (see above)" 1
     # Firmada, la ISO vale en el equipo hasta revocarla: nunca sin autenticación
     if (( pixmatic_sign )); then
@@ -109,12 +109,12 @@ _pixmatic_install_uki() {
     local signed="${work_dir}/pixmatic-uki/signed.efi"
 
     if (( pixmatic_sign )); then
-        # Funciones del live: abren db.luks y comprueban la clave
+        # Funciones del live: abren secrets.luks y comprueban la clave
         . "${pixmatic_dir}/components/installer/archiso/airootfs/usr/local/lib/pixmatic/disk.sh"
         . "${pixmatic_dir}/components/installer/archiso/airootfs/usr/local/lib/pixmatic/secureboot.sh"
         pixmatic_sb_dir="${pixmatic_keys_dir}"
         trap 'pixmatic_sb_cleanup || true' EXIT
-        _msg_info "Signing the UKI: opening ${pixmatic_keys_dir}/db.luks..."
+        _msg_info "Signing the UKI: opening ${pixmatic_keys_dir}/secrets.luks..."
         pixmatic_sb_load || _msg_error "No Secure Boot signing key" 1
         /usr/lib/systemd/systemd-sbsign sign --private-key "${pixmatic_sb_run}/db.key" \
             --certificate "${pixmatic_sb_run}/db.pem" --output "${signed}" "${uki}" \

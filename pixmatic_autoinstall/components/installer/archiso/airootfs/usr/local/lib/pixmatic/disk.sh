@@ -119,7 +119,7 @@ pixmatic_tpm2_usable() {  # <partición o fichero>
 # con --token-type: cryptsetup pide el PIN de ese tipo de token y no pasa a
 # pedir la frase; cada tipo se prueba aparte para que el PIN del TPM no se
 # envíe a una llave FIDO2 (gastaría sus intentos). Vale también para un LUKS2
-# en un fichero (db.luks, secureboot.sh); si no tiene ningún token (claves de
+# en un fichero (secrets.luks, secureboot.sh); si no tiene ningún token (claves de
 # prueba), pide la frase. Las opciones extra se pasan a "cryptsetup open".
 pixmatic_luks_open() {  # <partición o fichero> <nombre> [opciones de cryptsetup]
     local part="$1" name="$2" types

@@ -13,6 +13,11 @@
 /packages/pixmatic-auth/pixmatic-authd
 /packages/pixmatic-auth/pam_pixmatic.so
 /packages/pixmatic-auth/pixmatic-auth-check
+/packages/pixmatic-certs/pixmatic-certd
+/packages/pixmatic-certs/pixmatic-pkcs11.so
 
-# Claves de Secure Boot de la ISO (db.luks, cifrado); nunca al repositorio
+# Claves de Secure Boot antiguas (db.luks; ahora, en secrets.luks); nunca al repositorio
 /secureboot/
+
+# Contenedor con todos los secretos (secrets.luks); nunca al repositorio
+/secrets/

@@ -19,8 +19,8 @@
 # desbloqueable con TPM2 + PIN o llaves FIDO2). El
 # instalador no particiona y, de la cabecera LUKS, solo borra el PIN del TPM
 # anterior, al final (decisiones §22): comprueba que el disco está preparado,
-# pide el PIN del TPM para abrir el LUKS y una llave para la clave de Secure
-# Boot y las de chezmoi (las únicas intervenciones), y formatea la ESP y el contenido del LUKS,
+# pide el PIN del TPM para abrir el LUKS y una llave para los
+# secretos (las únicas intervenciones), y formatea la ESP y el contenido del LUKS,
 # con discard antes de cada formateo.
 #
 # Uso: pixmatic-install    ¡FORMATEA LA ESP Y EL LUKS DEL DISCO sin preguntar!
@@ -42,7 +42,7 @@ trap 'echo "ERROR: line ${LINENO}: ${BASH_COMMAND}" >&2' ERR
 
 # Disco preparado (compartido con pixmatic-rescue)
 . /usr/local/lib/pixmatic/disk.sh
-# Clave de Secure Boot (compartido con pixmatic-rescue)
+# Secretos: clave de Secure Boot, chezmoi y certificados (compartido con pixmatic-rescue)
 . /usr/local/lib/pixmatic/secureboot.sh
 
 # --- Configuración ----------------------------------------------------------
@@ -81,6 +81,9 @@ uki="EFI/BOOT/BOOTX64.EFI"            # relativa a la ESP; es la ruta que carga 
 # Paquete propio con la autenticación sin contraseña (decisiones §17); lo
 # compila build.sh
 auth_pkg="/usr/local/share/pixmatic/packages/pixmatic-auth.pkg.tar.zst"
+# Paquete propio para usar los certificados personales en los navegadores
+# (decisiones §35): solo se instala si hay alguno
+certs_pkg="/usr/local/share/pixmatic/packages/pixmatic-certs.pkg.tar.zst"
 # Hook de mkinitcpio que firma la UKI con la db propia (decisiones §18)
 sign_hook="/usr/local/share/pixmatic/secureboot-sign"
 # Desbloqueo de la raíz con PIN o llave FIDO2 en el initramfs (decisiones §19):
@@ -96,10 +99,10 @@ tpm_setup="/usr/local/share/pixmatic/tpm-setup"
 sync_home="/usr/local/share/pixmatic/sync-home"
 # Configuración del primer arranque (decisiones §22): unidad, script y módulos
 firstboot="/usr/local/share/pixmatic/firstboot"
-# Claves de chezmoi (decisiones §26): el contenedor que crea chezmoi-key.sh
-chezmoi_box="/usr/local/share/pixmatic/chezmoi/chezmoi.luks"
-chezmoi_mapper="pixmatic-chezmoi"
-chezmoi_run="/run/pixmatic-chezmoi"   # tmpfs, solo root
+# Claves de chezmoi (decisiones §26) y certificados (§35), de secrets.luks:
+# donde los deja pixmatic_sb_load
+chezmoi_run="${pixmatic_sb_run}/chezmoi"
+certs_run="${pixmatic_sb_run}/certificates"
 mapper="${pixmatic_root_mapper}"      # nombre que usa gpt-auto para la raíz LUKS
 opts="noatime,compress=zstd:1"        # montaje de btrfs (Calamares en NVMe, NCI en SSD)
 
@@ -184,27 +187,13 @@ step() { printf '\n==> %s\n' "$*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
 in_target() { arch-chroot "${mnt}" "$@"; }
 
-# Borra las claves de chezmoi de /run y cierra su contenedor. Se puede llamar siempre.
-chezmoi_cleanup() {
-    rm -rf "${chezmoi_run}"
-    [[ ! -e /dev/mapper/${chezmoi_mapper} ]] || cryptsetup close "${chezmoi_mapper}"
-}
-
-# Abre chezmoi.luks (llave FIDO2) y deja en ${chezmoi_run} la clave de age
-# (key.txt) y la SSH para clonar los dotfiles (deploy). Cada una ocupa un bloque
-# de 4096 bytes del volumen, relleno con ceros (chezmoi-key.sh).
-chezmoi_load() {
-    chezmoi_cleanup || return 1
-    install -d -m700 "${chezmoi_run}" || return 1
-    pixmatic_luks_open "${chezmoi_box}" "${chezmoi_mapper}" --readonly || return 1
-    (umask 077
-     dd if="/dev/mapper/${chezmoi_mapper}" bs=4096 count=1 status=none | tr -d '\0' > "${chezmoi_run}/key.txt"
-     dd if="/dev/mapper/${chezmoi_mapper}" bs=4096 skip=1 count=1 status=none | tr -d '\0' > "${chezmoi_run}/deploy") || return 1
-    cryptsetup close "${chezmoi_mapper}" || return 1
+# Las claves de chezmoi que ha dejado pixmatic_sb_load: la de age (key.txt) y la
+# SSH para clonar los dotfiles (deploy)
+chezmoi_check() {
     [[ $(head -c 15 "${chezmoi_run}/key.txt") == AGE-SECRET-KEY- ]] \
-        || { echo "ERROR: no age key in ${chezmoi_box}" >&2; return 1; }
+        || { echo "ERROR: no age key in secrets.luks" >&2; return 1; }
     ssh-keygen -y -P '' -f "${chezmoi_run}/deploy" > /dev/null \
-        || { echo "ERROR: no SSH key in ${chezmoi_box}" >&2; return 1; }
+        || { echo "ERROR: no SSH key in secrets.luks" >&2; return 1; }
 }
 
 # Al salir: borra las claves de /run y, si la instalación ha
@@ -213,7 +202,6 @@ chezmoi_load() {
 on_exit() {
     local rc=$?
     pixmatic_sb_cleanup || true
-    chezmoi_cleanup || true
     if (( rc != 0 )) && mountpoint -q "${mnt}/var/log"; then
         echo "Installation FAILED (exit code ${rc}). Log: ${log}, also in the installed system" \
              "(readable from the rescue console until the next installation)"
@@ -298,6 +286,7 @@ aur_install() {  # <pkgbase>
 [[ ${EUID} -eq 0 ]] || die "Run as root"
 [[ -d /sys/firmware/efi ]] || die "UEFI only"
 [[ -r ${auth_pkg} ]] || die "missing ${auth_pkg}"
+[[ -r ${certs_pkg} ]] || die "missing ${certs_pkg}"
 [[ -r ${sign_hook} ]] || die "missing ${sign_hook}"
 [[ -r ${unlock} && -r ${unlock}.install ]] || die "missing ${unlock} or its .install"
 [[ -r ${splash_theme}/pixmatic.plymouth && -r ${splash_theme}/pixmatic.script ]] || die "missing ${splash_theme}"
@@ -305,9 +294,8 @@ aur_install() {  # <pkgbase>
 [[ -r ${tpm_setup} ]] || die "missing ${tpm_setup}"
 [[ -r ${sync_home} ]] || die "missing ${sync_home}"
 [[ -r ${firstboot}/firstboot && -r ${firstboot}/pixmatic-firstboot.service ]] || die "missing ${firstboot}"
-[[ -r ${pixmatic_sb_dir}/db.luks && -r ${pixmatic_sb_dir}/db.pem ]] \
-    || die "missing the Secure Boot keys in ${pixmatic_sb_dir}"
-[[ -z ${chezmoi_repo} || -r ${chezmoi_box} ]] || die "missing ${chezmoi_box}"
+[[ -r ${pixmatic_sb_dir}/secrets.luks && -r ${pixmatic_sb_dir}/db.pem ]] \
+    || die "missing the secrets in ${pixmatic_sb_dir}"
 # Disco: se busca por el GUID de su GPT (disk.sh). Tiene que estar
 # preparado (ESP + LUKS2 con allow-discards): fija ${pixmatic_esp} y ${pixmatic_luks}
 disk="$(pixmatic_find_disk)"
@@ -363,7 +351,7 @@ fi
 [[ ${reuse} == true ]] || cryptsetup close "${mapper}" 2> /dev/null || true
 
 # Intervención: TPM2 + PIN (si falla o está ligado a PCR, llave FIDO2) y,
-# después, la llave de la clave de Secure Boot. Al principio, para que el
+# después, la llave de secrets.luks. Al principio, para que el
 # resto vaya desatendido; abrir no escribe nada en el disco. Las opciones
 # persistentes de la cabecera (allow-discards, sin workqueues) se aplican solas.
 if [[ ${reuse} == true ]]; then
@@ -376,15 +364,19 @@ fi
     || die "/dev/mapper/${mapper} does not support discard"
 
 # Clave db de Secure Boot (decisiones §18), antes de formatear: sin ella el
-# sistema no se puede firmar. Si se entró en el live con una llave, db.luks ya
-# está abierto y no se pide nada. Queda en /run hasta que esté montado el LUKS.
-step "Opening the Secure Boot signing key"
+# sistema no se puede firmar. Con ella, las claves de chezmoi y los certificados.
+# Si se entró en el live con una llave, secrets.luks ya está abierto y no se pide
+# nada. Quedan en /run hasta que esté montado el LUKS.
+step "Opening the secrets"
 trap on_exit EXIT
-pixmatic_sb_load || die "no Secure Boot signing key; nothing has been written to ${disk}"
+pixmatic_sb_load chezmoi certificates || die "no secrets; nothing has been written to ${disk}"
 if [[ -n ${chezmoi_repo} ]]; then
-    step "Opening the chezmoi keys"
-    chezmoi_load || die "no chezmoi keys; nothing has been written to ${disk}"
+    chezmoi_check || die "no chezmoi keys; nothing has been written to ${disk}"
 fi
+# Solo el número: los nombres pueden llevar datos personales, y esto va al log
+certs=()
+[[ ! -d ${certs_run} ]] || mapfile -t certs < <(find "${certs_run}" -name '*.p12')
+echo "Personal certificates: ${#certs[@]}"
 
 # --- 2. Live: hora, llaveros y mirrors (Cal §0 y §5, NCI §0) -----------------
 
@@ -449,11 +441,13 @@ if ! resolved="$(pacman --config "${pacconf}" --dbpath "${work}/db" -Sp --print-
     die "The package list cannot be installed from the current repos (see above); nothing has been written to ${disk}"
 fi
 resolved=" $(tr '\n' ' ' <<< "${resolved}") "
-# El paquete propio, contra los mismos repos: si pide una versión de biblioteca
+# Los paquetes propios, contra los mismos repos: si piden una versión de biblioteca
 # que ya no está (build antigua), se sabe antes de formatear
-if ! auth_check="$(pacman --config "${pacconf}" --dbpath "${work}/db" -U --print "${auth_pkg}")"; then
+own_pkgs=("${auth_pkg}")
+(( ${#certs[@]} == 0 )) || own_pkgs+=("${certs_pkg}")
+if ! auth_check="$(pacman --config "${pacconf}" --dbpath "${work}/db" -U --print "${own_pkgs[@]}")"; then
     printf '%s\n' "${auth_check}" >&2
-    die "${auth_pkg##*/} cannot be installed from the current repos (see above): rebuild the ISO; nothing has been written to ${disk}"
+    die "${own_pkgs[*]##*/} cannot be installed from the current repos (see above): rebuild the ISO; nothing has been written to ${disk}"
 fi
 installs() { [[ ${resolved} == *" $1 "* ]]; }
 if [[ ${restore_home} == true ]]; then
@@ -573,7 +567,12 @@ install -m600 "${pixmatic_sb_run}/db.key" "${pixmatic_sb_run}/db.pem" "${mnt}/va
 if [[ -n ${chezmoi_repo} ]]; then
     install -d -m700 "${mnt}/root/pixmatic-chezmoi"
     install -m600 -t "${mnt}/root/pixmatic-chezmoi" "${chezmoi_run}/key.txt" "${chezmoi_run}/deploy"
-    chezmoi_cleanup
+fi
+# Certificados personales, sin contraseña: solo los lee root (decisiones §35)
+if (( ${#certs[@]} > 0 )); then
+    install -d -m755 "${mnt}/var/lib/pixmatic"
+    install -d -m700 "${mnt}/var/lib/pixmatic/certificates"
+    install -m600 -t "${mnt}/var/lib/pixmatic/certificates" "${certs[@]}"
 fi
 install -Dm755 "${sign_hook}" "${mnt}/etc/initcpio/post/secureboot-sign"
 pixmatic_sb_cleanup
@@ -656,6 +655,11 @@ in_target pacman -U --noconfirm "/var/cache/pacman/pkg/${auth_pkg##*/}"
 sed -i "s/^user=.*/user=${username}/" "${mnt}/etc/pixmatic/auth.conf"
 grep -qx "user=${username}" "${mnt}/etc/pixmatic/auth.conf" || die "could not set the user in auth.conf"
 systemctl --root="${mnt}" enable pixmatic-auth.socket
+# Los navegadores los configura el primer arranque (módulo certificates)
+if (( ${#certs[@]} > 0 )); then
+    install -Dm644 "${certs_pkg}" "${mnt}/var/cache/pacman/pkg/${certs_pkg##*/}"
+    in_target pacman -U --noconfirm "/var/cache/pacman/pkg/${certs_pkg##*/}"
+fi
 # system-auth (pambase), que incluyen sudo, login, polkit y hyprlock: solo se
 # cambia el bloque auth. Sin pam_unix (no hay contraseñas) ni pam_faillock (los
 # intentos los limitan el servicio, el TPM y las llaves).

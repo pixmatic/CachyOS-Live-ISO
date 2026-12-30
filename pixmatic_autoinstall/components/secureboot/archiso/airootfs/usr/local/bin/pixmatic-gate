@@ -13,7 +13,7 @@
 #     y ni el PIN correcto abriría. Su clave maestra tiene que ser la
 #     de la huella que build.sh deja en la ISO (disk.digest).
 #   - Si ese disco no está, ha cambiado o tiene la cabecera dañada, una llave
-#     FIDO2 que abra el db.luks de la ISO.
+#     FIDO2 que abra el secrets.luks de la ISO.
 # Con una llave quedan abiertos los dos, con un solo PIN y dos toques: el
 # instalador ya no pide nada.
 #
@@ -72,17 +72,17 @@ try_pin() {  # <PIN>
 }
 
 # Queda abierto para el instalador (pixmatic_sb_load)
-open_db() {  # <PIN de la llave>
+open_secrets() {  # <PIN de la llave>
     printf '%s\n' "$1" | cryptsetup open --readonly --tries 1 --token-only \
-        --token-type systemd-fido2 "${keys}/db.luks" "${pixmatic_sb_mapper}"
+        --token-type systemd-fido2 "${keys}/secrets.luks" "${pixmatic_sb_mapper}"
 }
 
 # Una sola llave: con varias, el PIN iría a cualquiera y gastaría sus intentos
 try_key() {  # <PIN de la llave>
     local n pin="$1"
-    if [[ -z ${luks} ]] && ! has_token "${keys}/db.luks"; then
-        # Claves de prueba (test-keys.sh): db.luks se abre con una frase
-        printf '%s\n' "${pin}" | cryptsetup open --test-passphrase --tries 1 "${keys}/db.luks"
+    if [[ -z ${luks} ]] && ! has_token "${keys}/secrets.luks"; then
+        # Claves de prueba (test-keys.sh): secrets.luks se abre con una frase
+        printf '%s\n' "${pin}" | cryptsetup open --test-passphrase --tries 1 "${keys}/secrets.luks"
         return
     fi
     n="$(systemd-cryptenroll --fido2-device=list 2> /dev/null | grep -c '^/dev/')"
@@ -92,17 +92,17 @@ try_key() {  # <PIN de la llave>
     fi
     if [[ -z ${luks} ]]; then
         echo "Toca la llave cuando parpadee."
-        open_db "${pin}"
+        open_secrets "${pin}"
         return
     fi
     echo "Toca la llave cuando parpadee (disco del sistema)."
     printf '%s\n' "${pin}" | open_disk systemd-fido2 || return 1
-    # Con el mismo PIN, también la clave de firma, para que el instalador no
+    # Con el mismo PIN, también los secretos, para que el instalador no
     # vuelva a pedir la llave. Es otra credencial: exige otro toque. Si falla, ya
     # la pedirá él.
-    if has_token "${keys}/db.luks" systemd-fido2; then
-        echo "Tócala otra vez (clave de firma, para instalar)."
-        open_db "${pin}" || echo "No se ha abierto la clave de firma: se pedirá al instalar."
+    if has_token "${keys}/secrets.luks" systemd-fido2; then
+        echo "Tócala otra vez (secretos, para instalar)."
+        open_secrets "${pin}" || echo "No se han abierto los secretos: se pedirá la llave al instalar."
     fi
     return 0
 }

@@ -1,7 +1,7 @@
 # $HOME con chezmoi (decisiones §26): clona el repo de dotfiles, privado, y lo aplica.
 chezmoi_repo="$(cfg chezmoi_repo "")"
 [[ -n ${chezmoi_repo} ]] || return 0
-# Las deja el instalador, de chezmoi.luks: la clave de age y la SSH para clonar
+# Las deja el instalador, de secrets.luks: la clave de age y la SSH para clonar
 chezmoi_keys="/root/pixmatic-chezmoi"
 chezmoi_tmp="/run/pixmatic-chezmoi"
 [[ -s ${chezmoi_keys}/key.txt && -s ${chezmoi_keys}/deploy ]] || die "missing the keys in ${chezmoi_keys}"

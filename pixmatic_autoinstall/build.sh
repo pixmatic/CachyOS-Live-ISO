@@ -14,7 +14,7 @@
 #      packages.remove y packages.add de todas las capas
 #      y compila los paquetes propios (packages/<nombre>/) que listen los
 #      packages.local de las capas, en /usr/local/share/pixmatic/packages/
-#      y copia los ficheros de claves de Secure Boot de los secureboot.list,
+#      y copia los ficheros de secretos de los secureboot.list,
 #      en /usr/local/share/pixmatic/secureboot/
 #   4. añade los profiledef.append.sh de las capas al final de profiledef.sh
 #   5. valida el settings.jsonc de la última capa que lo tenga y lo copia tal
@@ -45,7 +45,7 @@ usage() {
     echo "Usage: ${0##*/} -P <profile> [-u] [-k <dir>] [-d] [buildiso.sh options except -p]"
     echo '    -P <profile>       profile from pixmatic_autoinstall/profiles/ (required)'
     echo '    -u                 do not sign the UKI of the ISO (signed by default with components/secureboot)'
-    echo '    -k <dir>           Secure Boot keys (default: pixmatic_autoinstall/secureboot)'
+    echo '    -k <dir>           secrets.luks and db.pem (default: pixmatic_autoinstall/secrets)'
     echo '    -d                 also write the installer to its internal partition'
     echo '    -c, -r, -w, -v     passed to buildiso.sh (see ./buildiso.sh -h)'
     echo '    -h                 This help'
@@ -166,9 +166,8 @@ for layer in "${layers[@]}"; do
     fi
 done
 
-# Claves de Secure Boot (secureboot.list de las capas): se comprueban antes de
-# construir. SHA256SUMS puede listar otros ficheros: solo se comprueban los que
-# se copian.
+# Secretos y certificado de Secure Boot (secureboot.list de las capas): se
+# comprueban antes de construir.
 secureboot_files=()
 for layer in "${layers[@]}"; do
     [[ -f "${layer}/secureboot.list" ]] || continue
@@ -182,12 +181,16 @@ done
 use_uki=""
 [[ " ${layers[*]} " != *" ${pix_dir}/components/secureboot "* ]] || use_uki=1
 [[ -n "${use_uki}" ]] || pix_sign=0
-(( ! pix_sign )) || secureboot_files+=(db.luks db.pem)
+(( ! pix_sign )) || secureboot_files+=(secrets.luks db.pem)
 if (( ${#secureboot_files[@]} )); then
-    real_keys_dir="${pix_dir}/secureboot"   # ignorado por Git
+    real_keys_dir="${pix_dir}/secrets"   # ignorado por Git
     [[ -n "${keys_dir}" ]] || keys_dir="${real_keys_dir}"
-    [[ -f "${keys_dir}/SHA256SUMS" ]] || die "Secure Boot keys not found in [%s] (see -k)" "${keys_dir}"
+    for file in "${secureboot_files[@]}"; do
+        [[ -s "${keys_dir}/${file}" ]] || die "[%s] not found (see -k)" "${keys_dir}/${file}"
+    done
     keys_dir="$(realpath "${keys_dir}")"
+    # Abierto con secrets.sh se copiaría a medio escribir, y no se podría firmar
+    [[ ! -e /dev/mapper/pixmatic-secrets ]] || die "secrets.luks is open: close it with secrets.sh close"
     # La partición interna es la del equipo real: ahí solo vale la db real
     if [[ -n "${write_partition}" ]] && (( pix_sign )) \
             && ! cmp -s "${keys_dir}/db.pem" "${real_keys_dir}/db.pem"; then
@@ -198,17 +201,6 @@ if [[ -n "${use_uki}" ]]; then
     type -P ukify > /dev/null || die "ukify not found: install systemd-ukify"
     (( ! pix_sign )) || type -P sbverify > /dev/null || die "sbverify not found: install sbsigntools (or build with -u)"
 fi
-# Suma de un fichero de claves según SHA256SUMS
-check_key_file() {  # <directorio> <fichero>
-    local sum
-    sum="$(awk -v f="$2" '$2 == f || $2 == "*" f { print $1 }' "${keys_dir}/SHA256SUMS")"
-    [[ "${sum}" =~ ^[0-9a-f]{64}$ ]] || die "%s/SHA256SUMS has no entry for %s" "${keys_dir}" "$2"
-    echo "${sum}  $1/$2" | sha256sum -c --quiet - || die "%s/%s does not match SHA256SUMS" "$1" "$2"
-}
-for file in "${secureboot_files[@]}"; do
-    check_key_file "${keys_dir}" "${file}"
-done
-
 # Con prepare_profile.sh propio, el nombre del perfil llega a /etc/edition-tag;
 # con el de upstream hay que usar "desktop", el único perfil que acepta.
 if [[ -n "${prepare_layer}" ]]; then
@@ -332,11 +324,10 @@ for layer in "${layers[@]}"; do
     done < <(list_entries "${layer}/packages.local")
 done
 
-# 3c. Claves de Secure Boot, comprobadas ya copiadas
+# 3c. Secretos y certificado de Secure Boot
 for file in $(printf '%s\n' "${secureboot_files[@]}" | sort -u); do
-    msg2 "Installing Secure Boot file [${file}] from [${keys_dir}]"
+    msg2 "Installing [${file}] from [${keys_dir}]"
     install -Dm600 "${keys_dir}/${file}" "${tree_dir}/archiso/airootfs/usr/local/share/pixmatic/secureboot/${file}"
-    check_key_file "${tree_dir}/archiso/airootfs/usr/local/share/pixmatic/secureboot" "${file}"
 done
 
 # 3d. Huella del disco del sistema (pixmatic-gate): el PIN solo vale con él. Si

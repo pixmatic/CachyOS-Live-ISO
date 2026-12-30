@@ -1,6 +1,6 @@
-# Ficheros del directorio de claves de Secure Boot (build.sh -k; por defecto,
-# pixmatic_autoinstall/secureboot) que build.sh copia al live, a
-# /usr/local/share/pixmatic/secureboot/, tras comprobar su SHA256SUMS. Nunca
-# kek.luks. db.luks va cifrado, pero la ISO que lo lleva no se publica.
-db.luks
+# Ficheros del directorio de secretos (build.sh -k; por defecto,
+# pixmatic_autoinstall/secrets) que build.sh copia al live, a
+# /usr/local/share/pixmatic/secureboot/. Nunca kek.luks.
+# secrets.luks va cifrado, pero la ISO que lo lleva no se publica.
+secrets.luks
 db.pem

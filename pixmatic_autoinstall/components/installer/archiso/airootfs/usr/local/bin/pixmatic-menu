@@ -130,7 +130,7 @@ start_install() {
 
     ask="Al empezar se pedirá la llave FIDO2, hasta dos veces; el resto es automático."
     if [[ -e /dev/mapper/${pixmatic_root_mapper} && -e /dev/mapper/${pixmatic_sb_mapper} ]]; then
-        ask="Al empezar se pedirá la llave FIDO2 para las claves de chezmoi; el resto es automático."
+        ask="No se volverá a pedir la llave: es automático."
     fi
 
     dlg --title "Confirmar formateo" --defaultno --cr-wrap --no-collapse \

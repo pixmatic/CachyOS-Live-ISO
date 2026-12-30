@@ -113,7 +113,7 @@ bsdtar -tf "${iso}" EFI/BOOT/BOOTx64.EFI > /dev/null || die "[%s] has no /EFI/BO
 # Sin la firma de nuestra db no arrancaría con Secure Boot (decisiones §18)
 if [[ -z "${allow_unsigned}" ]]; then
     type -P sbverify > /dev/null || die "sbverify not found: install sbsigntools (or use -u)"
-    db_cert="${pix_dir}/secureboot/db.pem"   # ignorado por Git, como en build.sh
+    db_cert="${pix_dir}/secrets/db.pem"   # ignorado por Git, como en build.sh
     [[ -f "${db_cert}" ]] || die "Secure Boot certificate not found: [%s]" "${db_cert}"
     uki="$(mktemp)"
     trap 'rm -f "${uki}"' EXIT

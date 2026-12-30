@@ -11,7 +11,7 @@ file_permissions["/usr/local/lib/pixmatic/disk.sh"]="0:0:644"
 file_permissions["/usr/local/lib/pixmatic/secureboot.sh"]="0:0:644"
 file_permissions["/usr/local/share/pixmatic/secureboot-sign"]="0:0:755"
 
-# Claves de Secure Boot (secureboot.list, decisiones §18)
+# Secretos (secureboot.list, decisiones §18 y §35)
 file_permissions["/usr/local/share/pixmatic/secureboot"]="0:0:700"
-file_permissions["/usr/local/share/pixmatic/secureboot/db.luks"]="0:0:600"
+file_permissions["/usr/local/share/pixmatic/secureboot/secrets.luks"]="0:0:600"
 file_permissions["/usr/local/share/pixmatic/secureboot/db.pem"]="0:0:600"
