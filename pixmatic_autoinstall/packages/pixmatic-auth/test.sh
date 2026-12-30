@@ -101,10 +101,8 @@ check "PIN malo"                              FAIL tpm  '1111\n' "PIN incorrecto
 reset
 check "Intro en blanco pasa a la llave"       FAIL both '\n\n' "PIN de la llave"
 [[ $(counter) == 0 ]] && echo "ok    Intro en blanco no gasta intentos" || { echo "FAIL  contador $(counter)"; failed=1; }
-check "un espacio pasa a la llave"            FAIL both ' \n\n' "PIN de la llave"
-[[ $(counter) == 0 ]] && echo "ok    un espacio no gasta intentos" || { echo "FAIL  contador $(counter)"; failed=1; }
-check "polkit: un espacio pasa a la llave"    FAIL polkit-1 ' \n1234\n' "PIN de la llave"
-check "polkit: PIN correcto"                  OK   polkit-1 '2468\n' "espacio e Intro"
+check "polkit: Intro en blanco pasa a la llave" FAIL polkit-1 '\n1234\n' "PIN de la llave"
+check "polkit: PIN correcto"                  OK   polkit-1 '2468\n'
 check "polkit: ida y vuelta entre PIN y llave" OK polkit-1 '\n\n\n\n2468\n'
 check "polkit: PIN malo tres veces"           FAIL polkit-1 '1111\n1111\n1111\n1111\n' "PIN incorrecto"
 [[ ${out_last} != *"PIN de la llave"* ]] && echo "ok    polkit: tras fallar no pide la llave" || { echo "FAIL  pide la llave"; failed=1; }

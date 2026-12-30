@@ -545,13 +545,10 @@ añade estos repos.
   - **Grupo *Hyprland ecosystem*** (2026-12-27, decisión del usuario): segunda
     excepción a replicar Calamares, con las utilidades del ecosistema. A
     `true`: `xdg-desktop-portal-hyprland`,
-    `hyprpolkitagent`, `hyprlock`, `hyprshot`, `hyprpwcenter`,
+    `hyprlock`, `hyprshot`, `hyprpwcenter`,
     `hyprshutdown` y `hyprsunset`; a `false`: `hypridle`, `hyprpicker`,
     `hyprpm` y, desde el 2026-12-28, `hyprlauncher` y
-    `hyprpaper` (§29). Por ahora solo se instalan: falta decidir su arranque, configuración y atajos (fases.md).
-    `hyprpolkitagent` trae un servicio de usuario ligado a
-    `graphical-session.target`, que `start-hyprland` a secas no activa: habrá
-    que lanzarlo desde `hyprland.lua`.
+    `hyprpaper` (§29), y desde el 2026-12-30, `hyprpolkitagent` (§17). Por ahora solo se instalan: falta decidir su arranque, configuración y atajos (fases.md).
   - **`gaming_packages`** (2026-11-23, decisión del usuario; sustituye al
     grupo *Gaming* del mismo día, que listaba las librerías de
     `cachyos-gaming-meta`): una sola opción que reproduce el botón *Install
@@ -1291,31 +1288,19 @@ Qué cambia el instalador en el sistema: instala el paquete, pone el usuario en
 si `pambase` lo cambia, saldrá un `.pacnew`) y bloquea las dos cuentas. Antes de
 formatear comprueba que el paquete se puede instalar desde los repos actuales.
 
-**Con `hyprpolkitagent`** (2026-12-27; revisado el código de `v0.2.0`,
-`0e44929`, sin probar). Es compatible: solo muestra las preguntas de PAM. De
-momento se usa con el PIN del TPM (decisión del usuario); arreglos, pendientes:
-
-- No envía respuestas vacías (`src/ui/Dialog.cpp`): «Intro: usar llave» no
-  funciona. A la llave solo se llega sin PIN inscrito, tras 3 fallos del PIN o
-  con el TPM bloqueado o no disponible. Arreglo (0.1.4, 2026-12-30): `pam_pixmatic`
-  acepta también un espacio como «usar llave».
-- No vacía ni bloquea el campo mientras se comprueba: un doble Intro puede
-  responder a la pregunta siguiente, gastar otro intento o enviar el PIN del
-  TPM a la llave. Arreglo (0.1.4): en polkit no se pasa del PIN a la llave tras un
-  fallo; solo con el espacio. Los dos, probados con el TPM emulado; falta con la
-  ventana.
-
 **Ventana propia, en lugar de `hyprpolkitagent`** (el usuario, 2026-12-30): `Polkit.qml`, en
 `~/.config/quickshell/desktop` (chezmoi, §29), con el agente de polkit de Quickshell 0.3.2.
+`hyprpolkitagent` ya no se instala: no envía respuestas vacías, así que no dejaba elegir la llave, y no
+bloquea el campo mientras se comprueba.
 
 - Dos pestañas, PIN del TPM y llave, con `Tab` o clic. El PIN se envía solo al sexto dígito, como al
   arrancar (§24); el de la llave, con Intro, porque su longitud no se conoce.
-- Cambiar de pestaña es una respuesta vacía a PAM, en los dos sentidos (`pam_pixmatic` 0.1.5). Lo
+- Cambiar de pestaña es una respuesta vacía a PAM, en los dos sentidos. En polkit, tras un fallo del PIN
+  no se pasa a la llave (`pam_pixmatic` 0.1.7). Lo
   escrito en una nunca se envía a la otra, y mientras se comprueba no se admiten teclas.
 - Suena al aparecer, una vez por petición: `dialog-warning-auth`, de `ocean-sound-theme`
   (elegido por el usuario, 2026-12-30).
-- Solo puede haber un agente por sesión: `hyprpolkitagent` se queda instalado, sin habilitar, como
-  reserva. Si Quickshell se cae, no hay ventana; `sudo` no depende de ella.
+- Sin otro agente de reserva (el usuario): si Quickshell se cae, no hay ventana; `sudo` no depende de ella.
 
 Consecuencias aceptadas:
 

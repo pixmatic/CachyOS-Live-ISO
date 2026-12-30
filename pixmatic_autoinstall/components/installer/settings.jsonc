@@ -321,9 +321,9 @@
             "hyprlauncher": false,
             // Compartir pantalla y ventanas.
             "xdg-desktop-portal-hyprland": true,
-            // Ventana de autenticación de polkit. Con PIN del TPM inscrito, no
-            // deja elegir la llave FIDO2 (decisiones §17).
-            "hyprpolkitagent": true,
+            // Ventana de autenticación de polkit. No: se usa la de Quickshell
+            // (decisiones §17).
+            "hyprpolkitagent": false,
             // Bloqueo de pantalla.
             "hyprlock": true,
             // Acciones por inactividad (bloquear, apagar pantalla, suspender).

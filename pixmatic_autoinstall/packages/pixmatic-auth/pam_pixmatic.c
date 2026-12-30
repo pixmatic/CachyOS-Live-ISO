@@ -10,12 +10,10 @@
  * gastaría sus intentos. El resultado de cada intento va en el texto de la
  * pregunta siguiente: hyprlock no muestra los mensajes informativos.
  *
- * Con polkit, dos diferencias, por hyprpolkitagent: no envía respuestas vacías,
- * así que a la llave se pasa con un espacio (vale en todos los servicios); y un
- * doble Intro contesta a la pregunta siguiente, así que tras un fallo del PIN
- * no se pasa a la llave: el PIN del TPM podría acabar en ella. Además, una
- * respuesta vacía a la pregunta de la llave vuelve a la del TPM: son las
- * pestañas de nuestra ventana (Polkit.qml). */
+ * Con polkit, dos diferencias, por nuestra ventana (Polkit.qml), que tiene una
+ * pestaña para cada PIN: una respuesta vacía pasa de una pregunta a la otra en los
+ * dos sentidos, y tras un fallo del PIN no se pasa a la llave, para que el del TPM
+ * no acabe en ella. */
 #define _GNU_SOURCE
 #include <pwd.h>
 #include <security/pam_ext.h>
@@ -96,7 +94,7 @@ static enum pixmatic_status ask_service(pam_handle_t *pamh, const struct options
     return status;
 }
 
-/* Pregunta y comprueba. *empty: Intro en blanco o un espacio, no se ha probado nada. */
+/* Pregunta y comprueba. *empty: Intro en blanco, no se ha probado nada. */
 static int try_pin(pam_handle_t *pamh, const struct options *o, enum pixmatic_method method, uid_t uid,
                    const char *notice, const char *prompt, bool *empty, enum pixmatic_status *status) {
     char *pin = NULL;
@@ -105,7 +103,7 @@ static int try_pin(pam_handle_t *pamh, const struct options *o, enum pixmatic_me
         free(pin);
         return r != PAM_SUCCESS ? r : PAM_CONV_ERR;
     }
-    *empty = !pin[0] || !strcmp(pin, " ");
+    *empty = !pin[0];
     if (!*empty)
         *status = ask_service(pamh, o, method, uid, pin);
     explicit_bzero(pin, strlen(pin));
@@ -145,9 +143,7 @@ int pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc, const char **ar
     int i = 0;
 again:
     if (ask_tpm) {
-        const char *prompt = !o.method[PIXMATIC_FIDO2] ? "PIN del TPM: "
-                             : polkit                  ? "PIN del TPM (espacio e Intro: usar llave): "
-                                                       : "PIN del TPM (Intro: usar llave): ";
+        const char *prompt = o.method[PIXMATIC_FIDO2] ? "PIN del TPM (Intro: usar llave): " : "PIN del TPM: ";
         bool use_key = false;
         for (; i < o.tries; i++) {
             r = try_pin(pamh, &o, PIXMATIC_TPM2, uid, notice, prompt, &empty, &status);
