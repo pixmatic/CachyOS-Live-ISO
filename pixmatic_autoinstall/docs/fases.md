@@ -89,16 +89,16 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       de escritorios (2026-12-28, decisiones §29).
 - [x] Alacritty: colores, fuente, historial, copiar y pegar; y en fish, `Ctrl+X` y sin texto
       de bienvenida (2026-12-28, decisiones §30). Instalación limpia: 2026-12-30.
-- [ ] Ventana de polkit propia, con `quickshell`: pestañas para el PIN y la llave (2026-12-30,
-      decisiones §17), y `pam_pixmatic` 0.1.6. En los dotfiles. Falta en
-      una instalación limpia.
+- [x] Ventana de polkit propia, con `quickshell`: pestañas para el PIN y la llave (2026-12-30,
+      decisiones §17), y `pam_pixmatic` 0.1.6. En los dotfiles. Probada en una
+      instalación, con los navegadores y con virt-manager (el usuario, 2026-12-30).
 - [ ] Almacén de claves (`org.freedesktop.secrets`) para VS Code, Chromium y
       `github-cli`: elegir entre `kwallet` (ya llega como dependencia) y
       `gnome-keyring`, comprobar que las aplicaciones lo detectan en Hyprland
       y decidir cómo se desbloquea: con autologin y sin contraseña (decisiones
       §17), PAM no puede abrirlo al iniciar sesión.
 - [ ] Portapapeles: arrancar `copyq` con la sesión, atajo para el historial y
-      excluir a Keyguard. Aviso sonoro al copiar o cortar (el usuario), p. ej.
+      excluir al gestor de contraseñas. Aviso sonoro al copiar o cortar (el usuario), p. ej.
       `wl-paste --watch pw-play /usr/share/sounds/freedesktop/stereo/message.oga`.
 - [ ] Virtualización: activar libvirt, permisos del usuario (grupo `libvirt`) y
       red por defecto de las VM; comprobar Podman sin root y Distrobox.
@@ -107,8 +107,8 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       entrarían en los snapshots).
 - [ ] Elegir gestor de archivos: Dolphin o COSMIC Files (el usuario).
 - [x] `aur_packages` en una instalación (2026-12-30): `keyguard-bin` y `lmstudio-bin`.
-- [ ] Probar Keyguard con el PIN por polkit
-      (decisiones §21; con la ventana de `quickshell`).
+- [ ] Gestor de contraseñas (el usuario, 2026-12-30; Keyguard, descartado, decisiones §21): probar la
+      extensión de Bitwarden en Chromium, con las llaves como passkey.
 - [ ] Elegir visor de imágenes: `qimgv-git` o `cosmic-viewer` (el usuario); si
       ninguno convence, empaquetar XnView MP.
 - [x] Elegir terminal: `alacritty` (2026-12-28, decisiones §30).
@@ -422,16 +422,16 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
 
 - [x] `secrets.luks`: contenedor único de secretos, con las tres llaves reales, las claves de Secure Boot
       y chezmoi y los certificados personales (2026-12-30, decisiones §35).
-- [ ] Build, `pixmatic-gate` e instalador con `secrets.luks` (2026-12-30). Probada solo la carga de los
-      secretos, con órdenes simuladas. Falta una build firmada y una instalación (el usuario);
-      después, retirar `secureboot/db.luks`, `chezmoi.luks` y `chezmoi-key.sh`.
-- [ ] Certificados en Chromium y Firefox (decisiones §35): paquete `pixmatic-certs`, su instalación y módulo
+- [x] Build, `pixmatic-gate` e instalador con `secrets.luks`, probados en una instalación (el usuario,
+      2026-12-30).
+- [ ] Retirar `secureboot/db.luks`, `chezmoi.luks` y `chezmoi-key.sh`, que ya no se usan.
+- [x] Certificados en Chromium y Firefox (decisiones §35): paquete `pixmatic-certs`, su instalación y módulo
       `87-certificates.sh` (2026-12-30).
   - [x] Prototipo con la ventana de polkit, en los dos navegadores (el usuario, 2026-12-30).
   - [x] `packages/pixmatic-certs/test.sh`: TLS 1.2 y 1.3, sin autorizar y con espera, en los dos, con una
         autorización simulada (2026-12-30).
   - [x] Con los certificados reales, en los dos navegadores del sistema instalado (el usuario, 2026-12-30).
-  - [ ] En una instalación (el usuario).
+  - [x] En una instalación (el usuario, 2026-12-30).
 - [x] Paquetes `chezmoi` y `etckeeper` instalados (2026-12-27).
 - [ ] `/etc` con **etckeeper**: no restaura nada; el script de primer arranque hace
       `init` y commits en sus distintas fases, y habilita `etckeeper.timer`

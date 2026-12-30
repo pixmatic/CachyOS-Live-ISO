@@ -527,9 +527,8 @@ añade estos repos.
     abrirlo por primera vez. `chezmoi` y `etckeeper`, solo instalados hasta
     la Fase 6: sin repositorio en `/etc`, los hooks de pacman de `etckeeper`
     no hacen commits ni abortan la transacción (revisado en 1.18.23-3).
-    Contraseñas (bóveda de Bitwarden): `keyguard-bin`, del AUR (§21), en
-    lugar del cliente oficial `bitwarden`, que en los repos va atrasado
-    (2026.3.1). `paru`, para mantener lo del AUR. IA:
+    Contraseñas: ningún programa desde el 2026-12-30 (antes, `keyguard-bin`,
+    §21); se probará la extensión de Bitwarden en Chromium. `paru`, para mantener lo del AUR. IA:
     `claude-code`, `claude-desktop`, `antigravity-cli` y `antigravity`; sin
     `gemini-cli`, que Google sustituye por `antigravity-cli`. Modelos
     locales: `ollama-vulkan` (Vulkan y no ROCm: mucho menor y, según las
@@ -1313,6 +1312,8 @@ momento se usa con el PIN del TPM (decisión del usuario); arreglos, pendientes:
   arrancar (§24); el de la llave, con Intro, porque su longitud no se conoce.
 - Cambiar de pestaña es una respuesta vacía a PAM, en los dos sentidos (`pam_pixmatic` 0.1.5). Lo
   escrito en una nunca se envía a la otra, y mientras se comprueba no se admiten teclas.
+- Suena al aparecer, una vez por petición: `dialog-warning-auth`, de `ocean-sound-theme`
+  (elegido por el usuario, 2026-12-30).
 - Solo puede haber un agente por sesión: `hyprpolkitagent` se queda instalado, sin habilitar, como
   reserva. Si Quickshell se cae, no hay ventana; `sudo` no depende de ella.
 
@@ -1559,7 +1560,8 @@ mano, para cambiar o restablecer el PIN.
 
 ## 21. Paquetes del AUR (2026-12-27)
 
-Decisión del usuario, para Keyguard (`keyguard-bin`), que no está en ningún repo.
+Decisión del usuario, al principio para Keyguard (`keyguard-bin`), que no está en ningún repo;
+hoy, solo para `lmstudio-bin`.
 Clave `aur_packages` de `settings.jsonc`: array de *pkgbase*, vacío por defecto.
 
 - Tras `chwd`, el instalador baja la receta del AUR, la construye con `makepkg` como el
@@ -1575,9 +1577,12 @@ Clave `aur_packages` de `settings.jsonc`: array de *pkgbase*, vacío por defecto
   del autor del programa y baja el mismo fichero que su Flatpak (3.15.0, misma suma). La receta de
   `lmstudio-bin` es de un usuario, no de la empresa.
 - Después se actualizan con `paru -Syu`; `pacman -Syu` no los toca.
-- **Keyguard y el PIN**: se desbloquea por polkit (`com.artemchep.keyguard.unlock`,
-  `auth_self`), así que lo piden `hyprpolkitagent` y `pam_pixmatic` (§17); el paquete ya
-  trae la regla. La clave solo está en memoria: al reiniciarlo pide su contraseña.
+- **Keyguard, quitado el 2026-12-30** (el usuario): en Linux pide su contraseña cada vez que se abre.
+  Con él abierto, se desbloquea por polkit (`com.artemchep.keyguard.unlock`,
+  `auth_self`), así que lo piden la ventana de polkit y `pam_pixmatic` (§17); el paquete ya
+  trae la regla. La clave solo está en memoria (`BiometricKeyRepositoryDesktop.kt`).
+  Bitwarden de escritorio tiene el mismo límite. `rbw` admite un `pinentry` propio, que podría
+  sacar la contraseña de un servicio de root con polkit: sin hacer.
 - Descartados: Flatpak (otro sistema de paquetes, y la regla de polkit a mano) e
   incluirlo ya construido en la ISO.
 - Probada la función sin root ni instalar: `keyguard-bin` 3.15.0 se construye, y un
