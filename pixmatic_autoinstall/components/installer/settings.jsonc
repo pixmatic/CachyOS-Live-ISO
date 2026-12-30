@@ -401,10 +401,9 @@
     // solo paquetes de confianza. Si uno falla tres veces, se detiene todo. Sus
     // dependencias tienen que estar en los repos. Después se actualizan con
     // "paru -Syu", no con pacman.
-    // keyguard-bin: cliente de Bitwarden; lo mantiene el autor del programa.
     // lmstudio-bin: LM Studio, modelos de IA locales; receta de un usuario.
     // Valores: array de nombres (pkgbase del AUR). Por defecto: [].
-    "aur_packages": ["keyguard-bin", "lmstudio-bin"],
+    "aur_packages": ["lmstudio-bin"],
 
     // Paquetes adicionales, dentro del pacstrap único. Solo de los repos del
     // pacman.conf de la instalación (CachyOS, Arch y [chaotic-aur]; no el
@@ -438,6 +437,9 @@
         // escritorios, bandeja y notificaciones, decisiones §29.
         "quickshell",
 
+        // Sonidos de KDE Plasma: el de la ventana de polkit (decisiones §17).
+        "ocean-sound-theme",
+
         // Fuentes con iconos (Nerd Fonts), decisiones §30: JetBrains Mono para
         // alacritty y Fira Code para VS Code. Con ellas, gaming_packages ya no
         // trae otf-atkinsonhyperlegiblemono-nerd.
@@ -448,8 +450,6 @@
 
         // Portapapeles: historial.
         "copyq",
-
-        // Contraseñas: keyguard-bin, en aur_packages.
 
         // Editores gráficos. visual-studio-code-bin es el de Microsoft; este y
         // notepadnext, de [chaotic-aur].
