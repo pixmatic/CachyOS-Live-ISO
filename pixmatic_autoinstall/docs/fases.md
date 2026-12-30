@@ -94,6 +94,8 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       instalación, con los navegadores y con virt-manager (el usuario, 2026-12-30).
 - [x] Apagar, reiniciar y salir desde Quickshell, sin `hyprshutdown` (2026-12-30, decisiones
       §29). En los dotfiles. Probado en el sistema instalado (el usuario).
+- [x] Mezclador con Quickshell, sin `hyprpwcenter` (2026-12-31, decisiones §29). En los
+      dotfiles. Probado en el sistema instalado (el usuario).
 - [ ] Almacén de claves (`org.freedesktop.secrets`) para VS Code, Chromium y
       `github-cli`: elegir entre `kwallet` (ya llega como dependencia) y
       `gnome-keyring`, comprobar que las aplicaciones lo detectan en Hyprland

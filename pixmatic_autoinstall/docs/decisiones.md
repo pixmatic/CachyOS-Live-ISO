@@ -545,10 +545,9 @@ añade estos repos.
   - **Grupo *Hyprland ecosystem*** (2026-12-27, decisión del usuario): segunda
     excepción a replicar Calamares, con las utilidades del ecosistema. A
     `true`: `xdg-desktop-portal-hyprland`,
-    `hyprlock`, `hyprshot`, `hyprpwcenter` y
-    `hyprsunset`; a `false`: `hypridle`, `hyprpicker`,
+    `hyprlock`, `hyprshot` y `hyprsunset`; a `false`: `hypridle`, `hyprpicker`,
     `hyprpm` y, desde el 2026-12-28, `hyprlauncher` y
-    `hyprpaper` (§29), y desde el 2026-12-30, `hyprpolkitagent` (§17) y `hyprshutdown` (§29). Por ahora solo se instalan: falta decidir su arranque, configuración y atajos (fases.md).
+    `hyprpaper` (§29), y desde el 2026-12-30, `hyprpolkitagent` (§17), `hyprshutdown` y `hyprpwcenter` (§29). Por ahora solo se instalan: falta decidir su arranque, configuración y atajos (fases.md).
   - **`gaming_packages`** (2026-11-23, decisión del usuario; sustituye al
     grupo *Gaming* del mismo día, que listaba las librerías de
     `cachyos-gaming-meta`): una sola opción que reproduce el botón *Install
@@ -1969,6 +1968,15 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
   contenido que declara la ventana, porque inhibe el reposo o por su clase. Sin historial.
 - **Volumen** (`VolumeOsd.qml`): una barra horizontal, centrada en la parte baja, que sale 1,5 s
   al cambiarlo o silenciarlo. También sobre juegos y vídeos; los clics la atraviesan.
+- **Mezclador** (`Mixer.qml`, el usuario, 2026-12-30), en lugar de `hyprpwcenter` y sin
+  `pavucontrol`: volumen y silencio de las salidas, los micrófonos y cada aplicación con audio
+  abierto. Con `SUPER+A` o el altavoz del lanzador, arriba a la derecha. Con varias salidas (p. ej.
+  auriculares USB), un clic en el nombre elige la que se usa, y las aplicaciones se pasan a ella.
+  - Fuera: perfiles de la tarjeta (`wpctl set-profile`), llevar una sola aplicación a otra salida
+    (`pw-metadata`), el grafo de conexiones y los micrófonos virtuales (`Audio/Source/Virtual`),
+    que no aparecen.
+  - Probado en el sistema instalado (el usuario, 2026-12-31) y, el cambio de salida, con salidas
+    falsas en un PipeWire aparte. `hyprpwcenter` ya no se instala.
 - **Menú de apagado** (`Power.qml`, `PowerMenu.qml`): apagar, reiniciar y suspender, con
   `SUPER+CTRL` en el centro o con el botón del lanzador, arriba a la izquierda. Se abre sin
   nada elegido.

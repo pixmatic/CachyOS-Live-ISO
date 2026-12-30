@@ -332,8 +332,9 @@
             "hyprshot": true,
             // Fondo de pantalla propio.
             "hyprpaper": false,
-            // Control gráfico de PipeWire.
-            "hyprpwcenter": true,
+            // Control gráfico de PipeWire. No: se usa el mezclador de Quickshell
+            // (decisiones §29).
+            "hyprpwcenter": false,
             // Cierre ordenado de las aplicaciones al salir. No: lo hace
             // Quickshell (decisiones §29).
             "hyprshutdown": false,
