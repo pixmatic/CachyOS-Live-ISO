@@ -1,0 +1,22 @@
+# Entorno de build de la ISO (docs/build.md): Arch mínimo con las herramientas
+# de build.sh, que crea la imagen y la usa con Podman sin root.
+FROM docker.io/library/archlinux:base
+
+# build.sh monta en /run/host-keyrings los llaveros del anfitrión: la clave de
+# CachyOS no se descarga. El pacman de CachyOS hace falta para los paquetes
+# x86_64_v3, que el de Arch rechaza.
+RUN cp /run/host-keyrings/cachyos* /usr/share/pacman/keyrings/ \
+    && pacman-key --init && pacman-key --populate archlinux cachyos \
+    && printf '\n[cachyos]\nServer = https://mirror.cachyos.org/repo/$arch/$repo\n' >> /etc/pacman.conf \
+    && pacman -Syu --noconfirm --needed cachyos/pacman \
+        archiso systemd-ukify sbsigntools base-devel git jq curl openssl mkinitcpio \
+        cryptsetup libfido2 tpm2-tss json-c pam polkit p11-kit grub \
+    && rm -rf /var/cache/pacman/pkg/*
+
+# Dueño del repo dentro del contenedor (--userns=keep-id): ejecuta makepkg
+RUN useradd -m -u 1000 builder
+
+COPY --chmod=755 pacstrap arch-chroot unshare /usr/local/bin/
+
+# buildiso.sh usa $USER; build.sh sabe con PIXMATIC_CONTAINER que está dentro
+ENV USER=root PIXMATIC_CONTAINER=1

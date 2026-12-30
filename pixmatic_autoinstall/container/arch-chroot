@@ -1,0 +1,3 @@
+#!/bin/bash
+# Como pacstrap: sin root real no se puede montar devtmpfs.
+exec /usr/bin/arch-chroot -N "$@"

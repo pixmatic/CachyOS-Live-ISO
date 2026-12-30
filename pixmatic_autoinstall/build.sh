@@ -29,9 +29,14 @@
 #   8. con -d, vuelca además el instalador en la partición interna
 #      reservada para él (write-partition.sh); la ISO se conserva
 #
+# Se ejecuta sin sudo. Los pasos 1 a 7 van en un contenedor de Podman sin root
+# (container/), en el que este mismo script se vuelve a ejecutar. En el
+# anfitrión, con sudo, solo la huella del disco, la firma de la UKI
+# (host-root.sh) y el volcado (decisiones §36).
+#
 # Formato de las capas: docs/build.md, sección «Perfiles y componentes».
 #
-# Uso: sudo ./pixmatic_autoinstall/build.sh -P <perfil> [-u] [-k <dir>] [-d] [opciones de buildiso.sh salvo -p]
+# Uso: ./pixmatic_autoinstall/build.sh -P <perfil> [-u] [-k <dir>] [-d] [-i] [opciones de buildiso.sh salvo -p]
 
 set -e
 
@@ -42,32 +47,33 @@ source "${src_dir}/util-msg.sh"
 import "${src_dir}/util.sh"
 
 usage() {
-    echo "Usage: ${0##*/} -P <profile> [-u] [-k <dir>] [-d] [buildiso.sh options except -p]"
+    echo "Usage: ${0##*/} -P <profile> [-u] [-k <dir>] [-d] [-i] [buildiso.sh options except -p]"
     echo '    -P <profile>       profile from pixmatic_autoinstall/profiles/ (required)'
     echo '    -u                 do not sign the UKI of the ISO (signed by default with components/secureboot)'
     echo '    -k <dir>           secrets.luks and db.pem (default: pixmatic_autoinstall/secrets)'
     echo '    -d                 also write the installer to its internal partition'
+    echo '    -i                 rebuild the container image first (updates its tools)'
     echo '    -c, -r, -w, -v     passed to buildiso.sh (see ./buildiso.sh -h)'
     echo '    -h                 This help'
     exit $1
 }
 
-check_root "$0" "$@"
-
-# -P, -u, -k y -d son nuestros; el resto se reenvía a buildiso.sh (mismas letras que su
+# -P, -u, -k, -d y -i son nuestros; el resto se reenvía a buildiso.sh (mismas letras que su
 # getopts, salvo -p, que lo fija este script).
 pix_profile=""
 keys_dir=""
 pix_sign=1
 write_partition=""
+rebuild_image=""
 write_args=()
 buildiso_args=()
-while getopts 'P:p:k:udcvhrw' arg; do
+while getopts 'P:p:k:udicvhrw' arg; do
     case "${arg}" in
         P) pix_profile="${OPTARG}" ;;
         u) pix_sign=0 ;;
         k) keys_dir="${OPTARG}" ;;
         d) write_partition=1 ;;
+        i) rebuild_image=1 ;;
         p) die "-p is set by build.sh; use -P <profile> to choose a pixmatic profile" ;;
         h) usage 0 ;;
         \?) usage 1 ;;
@@ -78,6 +84,12 @@ shift $((OPTIND - 1))
 buildiso_args+=("$@")
 
 [[ -n "${pix_profile}" ]] || { error "A profile is required (-P <profile>)"; usage 1; }
+if [[ -n "${PIXMATIC_CONTAINER}" ]]; then
+    [[ -z "${write_partition}" ]] || die "-d is not available inside the container"
+else
+    (( EUID != 0 )) || die "Run it without sudo: it asks for it when needed"
+    type -P podman > /dev/null || die "podman not found"
+fi
 # El destino se comprueba antes de construir, para no fallar al final
 [[ -z "${write_partition}" ]] || "${pix_dir}/write-partition.sh" -c
 
@@ -197,9 +209,12 @@ if (( ${#secureboot_files[@]} )); then
         die "-d with keys other than %s: that installer would not boot" "${real_keys_dir}"
     fi
 fi
-if [[ -n "${use_uki}" ]]; then
+if [[ -n "${use_uki}" && -n "${PIXMATIC_CONTAINER}" ]]; then
     type -P ukify > /dev/null || die "ukify not found: install systemd-ukify"
-    (( ! pix_sign )) || type -P sbverify > /dev/null || die "sbverify not found: install sbsigntools (or build with -u)"
+fi
+# La firma y su comprobación se hacen en el anfitrión
+if (( pix_sign )) && [[ -z "${PIXMATIC_CONTAINER}" ]]; then
+    type -P sbverify > /dev/null || die "sbverify not found: install sbsigntools (or build with -u)"
 fi
 # Con prepare_profile.sh propio, el nombre del perfil llega a /etc/edition-tag;
 # con el de upstream hay que usar "desktop", el único perfil que acepta.
@@ -239,6 +254,114 @@ fi
 # trap_exit.sh replica el PR #122 de upstream; si ya está incorporado, sobra.
 if grep -q '"$sig" != EXIT' "${src_dir}/util-iso.sh"; then
     warning "util-iso.sh ya incluye el arreglo de trap_exit (PR #122): borra pixmatic_autoinstall/trap_exit.sh y su import en build.sh"
+fi
+
+# En el anfitrión: ejecuta este script en el contenedor, y hace aquí lo que
+# necesita root de verdad.
+run_in_container() {
+    local image old age created work name pid digest signed="" i path args mounts=()
+
+    # to-host lo escribe el contenedor; from-host solo lo lee; private no lo ve
+    [[ -d "${XDG_RUNTIME_DIR}" ]] || die "XDG_RUNTIME_DIR is not set"
+    work="$(mktemp -d "${XDG_RUNTIME_DIR}/pixmatic-iso.XXXXXX")"
+    name="${work##*/}"
+    trap "podman rm -f -v -t 2 '${name}' &> /dev/null || true; rm -rf '${work}' \
+        || podman unshare rm -rf '${work}'" EXIT
+    trap 'exit 130' INT TERM HUP
+    mkdir "${work}"/{to-host,from-host,private}
+
+    if [[ -n "${use_uki}" ]]; then
+        if [[ -f "${keys_dir}/disk.digest" ]]; then
+            cp "${keys_dir}/disk.digest" "${work}/from-host/disk.digest"
+        elif digest="$(sudo "${pix_dir}/host-root.sh" digest)"; then
+            echo "${digest}" > "${work}/from-host/disk.digest"
+        fi
+    fi
+
+    # La llave se pide ya, para que la build siga sola hasta el final
+    if (( pix_sign )); then
+        msg "Opening %s to sign the UKI at the end" "${keys_dir}/secrets.luks"
+        sudo "${pix_dir}/host-root.sh" signer "${keys_dir}" "${work}/private" "$$" \
+            || die "Could not open the signing key"
+    fi
+
+    # Imagen, con la huella de container/ en la etiqueta: si cambia, se rehace
+    image="localhost/pixmatic-iso:$(cat "${pix_dir}"/container/* | sha256sum | cut -c1-12)"
+    if [[ -n "${rebuild_image}" ]] || ! podman image exists "${image}"; then
+        msg "Building the container image [${image}]"
+        old="$(podman images -q localhost/pixmatic-iso | sort -u)"
+        podman build --pull=always --no-cache -t "${image}" \
+            -v /usr/share/pacman/keyrings:/run/host-keyrings:ro "${pix_dir}/container" \
+            || die "Could not build the container image"
+        # Las versiones anteriores ya no se usan
+        [[ -z "${old}" ]] || podman rmi -f ${old} > /dev/null || warning "Could not remove the old image"
+    fi
+    created="$(podman image inspect --format '{{.Created.Unix}}' "${image}")"
+    age=$(( ($(date +%s) - created) / 86400 ))
+    (( age < 30 )) || warning "The container image is %s days old: -i updates it" "${age}"
+
+    # Solo lo que necesita la build: ni .git, ni los demás secretos o perfiles
+    for path in "${src_dir}"/*.sh "${src_dir}/archiso" "${pix_dir}"/*.sh \
+            "${pix_dir}"/{components,packages} "${profile_dir}"; do
+        mounts+=(-v "${path}:/repo/${path#"${src_dir}/"}:ro")
+    done
+    args=(-P "${pix_profile}")
+    (( pix_sign )) || args+=(-u)
+    if (( ${#secureboot_files[@]} )); then
+        args+=(-k /run/pixmatic/keys)
+        for path in $(printf '%s\n' "${secureboot_files[@]}" | sort -u); do
+            mounts+=(-v "${keys_dir}/${path}:/run/pixmatic/keys/${path}:ro")
+        done
+    fi
+    mkdir -p "${out_dir}"
+
+    msg "Building in the container"
+    # Root ficticio: sin privilegios en el anfitrión. SYS_ADMIN y /proc sin
+    # máscara, para los montajes de pacstrap. En segundo plano, para atender la
+    # firma mientras tanto.
+    podman run --rm --name "${name}" --pull=never --userns=keep-id:uid=1000,gid=1000 --user 0:0 \
+        --cap-add SYS_ADMIN --security-opt unmask=ALL --tz=local \
+        --tmpfs /run --tmpfs /tmp:exec,mode=1777 -v /repo/build -e SUDO_USER=builder \
+        "${mounts[@]}" -v "${out_dir}:/repo/out/pixmatic" \
+        -v "${work}/to-host:/run/pixmatic/to-host" -v "${work}/from-host:/run/pixmatic/from-host:ro" \
+        "${image}" /repo/pixmatic_autoinstall/build.sh "${args[@]}" "${buildiso_args[@]}" < /dev/null &
+    pid=$!
+    # components/secureboot/profiledef.append.sh deja la UKI y espera la firma
+    while kill -0 "${pid}" 2> /dev/null; do
+        if (( pix_sign )) && [[ -z "${signed}" && -e "${work}/to-host/unsigned.efi" ]]; then
+            signed=1
+            msg "Signing the UKI"
+            # Copia privada, que el contenedor no puede cambiar
+            cp -P "${work}/to-host/unsigned.efi" "${work}/private/unsigned.tmp"
+            [[ -f "${work}/private/unsigned.tmp" && ! -L "${work}/private/unsigned.tmp" ]] \
+                || die "The container did not leave a regular file to sign"
+            mv "${work}/private/unsigned.tmp" "${work}/private/unsigned.efi"
+            for (( i = 0; i < 60; i++ )); do
+                [[ ! -e "${work}/private/signed.efi" && ! -e "${work}/private/failed" ]] || break
+                sleep 0.5
+            done
+            [[ ! -e "${work}/private/failed" ]] || cat "${work}/private/failed" >&2
+            [[ -e "${work}/private/signed.efi" ]] || die "Could not sign the UKI"
+            cp "${work}/private/signed.efi" "${work}/from-host/signed.tmp"
+            mv "${work}/from-host/signed.tmp" "${work}/from-host/signed.efi"
+        fi
+        sleep 0.5
+    done
+    wait "${pid}" || die "The build failed in the container"
+    [[ -f "${out_dir}/${iso_name}.iso" && ! -L "${out_dir}/${iso_name}.iso" ]] \
+        || die "The container did not leave [%s]" "${out_dir}/${iso_name}.iso"
+    msg "ISO in [${out_dir}]"
+
+    # 8. Volcado en la partición interna. Si falla, la ISO ya está en su sitio y
+    # se puede repetir solo este paso con write-partition.sh.
+    if [[ -n "${write_partition}" ]]; then
+        (( pix_sign )) || write_args+=("-u")
+        "${pix_dir}/write-partition.sh" "${write_args[@]}" "${out_dir}/${iso_name}.iso"
+    fi
+}
+if [[ -z "${PIXMATIC_CONTAINER}" ]]; then
+    run_in_container
+    exit
 fi
 
 msg "Preparing tree [${tree_dir}]"
@@ -301,8 +424,8 @@ cp "${packages}" "${tree_dir}/archiso/packages_desktop.x86_64"
 build_local_package() {  # <nombre>
     local name="$1" owner tmp built
     [[ -f "${pix_dir}/packages/${name}/PKGBUILD" ]] || die "Local package not found: [%s]" "packages/${name}"
-    owner="$(stat -c %U "${pix_dir}")"
-    [[ "${owner}" != root ]] || die "%s belongs to root: makepkg needs a regular user" "${pix_dir}"
+    owner="$(stat -c %U "${pix_dir}/packages/${name}")"
+    [[ "${owner}" != root ]] || die "%s belongs to root: makepkg needs a regular user" "packages/${name}"
     tmp="$(mktemp -d)"
     chown "${owner}:" "${tmp}"
     msg2 "Building local package [${name}]"
@@ -330,18 +453,12 @@ for file in $(printf '%s\n' "${secureboot_files[@]}" | sort -u); do
     install -Dm600 "${keys_dir}/${file}" "${tree_dir}/archiso/airootfs/usr/local/share/pixmatic/secureboot/${file}"
 done
 
-# 3d. Huella del disco del sistema (pixmatic-gate): el PIN solo vale con él. Si
-# el directorio de claves trae disk.digest (p. ej. el del disco de una VM de
-# prueba), se usa ese. Sin huella, el live solo admite llaves.
+# 3d. Huella del disco del sistema (pixmatic-gate): el PIN solo vale con él. La
+# calcula el anfitrión (host-root.sh); si el directorio de claves trae
+# disk.digest (p. ej. el del disco de una VM de prueba), se usa ese. Sin huella,
+# el live solo admite llaves.
 if [[ -n "${use_uki}" ]]; then
-    disk_digest="$(
-        if [[ -n "${keys_dir}" && -f "${keys_dir}/disk.digest" ]]; then
-            cat "${keys_dir}/disk.digest"
-        else
-            . "${pix_dir}/components/installer/archiso/airootfs/usr/local/lib/pixmatic/disk.sh"
-            disk="$(pixmatic_find_disk)" && pixmatic_disk_check "${disk}" tpm2-optional \
-                && pixmatic_luks_digest "${pixmatic_luks}"
-        fi)" || disk_digest=""
+    disk_digest="$(cat /run/pixmatic/from-host/disk.digest 2> /dev/null)" || disk_digest=""
     if [[ "${disk_digest}" =~ ^[0-9a-f]{64}$ ]]; then
         msg2 "Fingerprint of the system disk: ${disk_digest}"
         install -Dm600 /dev/stdin "${tree_dir}/archiso/airootfs/usr/local/share/pixmatic/secureboot/disk.digest" <<< "${disk_digest}"
@@ -365,8 +482,8 @@ if [[ -n "${use_uki}" ]]; then
         || die "Could not create the squashfs signing key"
     # Variables del profiledef.append.sh del componente (mkarchiso se ejecuta
     # con sudo, que no conserva el entorno)
-    printf '\n# --- build.sh ---\npixmatic_dir=%q\npixmatic_build_dir=%q\npixmatic_keys_dir=%q\npixmatic_sign=%q\n' \
-        "${pix_dir}" "${pix_build_dir}" "${keys_dir}" "${pix_sign}" >> "${tree_dir}/archiso/profiledef.sh"
+    printf '\n# --- build.sh ---\npixmatic_build_dir=%q\npixmatic_sign=%q\n' \
+        "${pix_build_dir}" "${pix_sign}" >> "${tree_dir}/archiso/profiledef.sh"
 fi
 
 # 4. profiledef.sh
@@ -388,7 +505,7 @@ if [[ -n "${settings_file}" ]]; then
 fi
 
 # Los paquetes x86-64-v3 (repos $arch_v3 en el pacman.conf de build) ejecutan
-# sus scriptlets y hooks en el host durante la build: tiene que soportar -v3.
+# sus scriptlets y hooks durante la build: esta CPU tiene que soportar -v3.
 if grep -q 'arch_v3' "${tree_dir}/archiso/pacman.conf" \
         && ! /lib/ld-linux-x86-64.so.2 --help | grep -q 'x86-64-v3 (supported'; then
     die "This host's CPU does not support x86-64-v3, required to build the ISO with -v3 packages"
@@ -416,11 +533,3 @@ fi
 rm -f "${out_dir}/${iso_name}".*
 mv "${tree_dir}/out/${buildiso_profile}"/* "${out_dir}/"
 [[ -n "${SUDO_USER}" ]] && chown -R "${SUDO_USER}:" "${out_dir}"
-msg "ISO in [${out_dir}]"
-
-# 8. Volcado en la partición interna. Si falla, la ISO ya
-# está en su sitio y se puede repetir solo este paso con write-partition.sh.
-if [[ -n "${write_partition}" ]]; then
-    (( pix_sign )) || write_args+=("-u")
-    "${pix_dir}/write-partition.sh" "${write_args[@]}" "${out_dir}/${iso_name}.iso"
-fi

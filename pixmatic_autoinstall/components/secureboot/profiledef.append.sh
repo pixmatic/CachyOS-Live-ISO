@@ -6,11 +6,12 @@
 # mkarchiso (archiso 92): revisar al actualizarlo.
 #
 # build.sh define antes, en este mismo fichero:
-#   pixmatic_dir        pixmatic_autoinstall/
 #   pixmatic_build_dir  directorio en /run con cms.crt y cms.key, la clave de un
 #                       solo uso de esta build que firma el squashfs
-#   pixmatic_keys_dir   directorio con secrets.luks y db.pem
 #   pixmatic_sign       1 = firmar la UKI con la db; 0 con build.sh -u
+# La UKI la firma el anfitrión, fuera del contenedor de build: se deja en to-host
+# y se espera a que aparezca firmada en from-host (run_in_container, build.sh).
+pixmatic_exchange_dir="/run/pixmatic"
 bootmodes=('uefi.pixmatic-uki')
 # Con esto mkarchiso mete cms.crt en el initramfs (/codesign.crt) y firma
 # airootfs.sfs (airootfs.sfs.cms.sig)
@@ -19,11 +20,10 @@ cert_list=("${pixmatic_build_dir}/cms.crt" "${pixmatic_build_dir}/cms.key")
 _validate_requirements_bootmode_uefi.pixmatic-uki() {
     local cmd cmds=(ukify lsinitcpio unsquashfs)
     _validate_common_requirements_bootmode_uefi
-    (( ! pixmatic_sign )) || cmds+=(sbverify cryptsetup jq)
     for cmd in "${cmds[@]}"; do
         if ! command -v "${cmd}" &> /dev/null; then
             (( validation_error=validation_error+1 ))
-            _msg_error "Validating '${bootmode}': ${cmd} is not available on this host!" 0
+            _msg_error "Validating '${bootmode}': ${cmd} is not available!" 0
         fi
     done
     if [[ ! -s "${profile}/efiboot/cmdline" ]]; then
@@ -76,7 +76,7 @@ _make_bootmode_uefi.pixmatic-uki() {
 }
 
 # mkarchiso la llama al empezar a crear la imagen iso9660, con el squashfs ya
-# hecho y firmado: es el último paso, así que secrets.luks se abre solo un momento.
+# hecho y firmado: es el último paso.
 _add_xorrisofs_options_uefi.pixmatic-uki() {
     _pixmatic_check_airootfs
     _pixmatic_install_uki
@@ -109,18 +109,12 @@ _pixmatic_install_uki() {
     local signed="${work_dir}/pixmatic-uki/signed.efi"
 
     if (( pixmatic_sign )); then
-        # Funciones del live: abren secrets.luks y comprueban la clave
-        . "${pixmatic_dir}/components/installer/archiso/airootfs/usr/local/lib/pixmatic/disk.sh"
-        . "${pixmatic_dir}/components/installer/archiso/airootfs/usr/local/lib/pixmatic/secureboot.sh"
-        pixmatic_sb_dir="${pixmatic_keys_dir}"
-        trap 'pixmatic_sb_cleanup || true' EXIT
-        _msg_info "Signing the UKI: opening ${pixmatic_keys_dir}/secrets.luks..."
-        pixmatic_sb_load || _msg_error "No Secure Boot signing key" 1
-        /usr/lib/systemd/systemd-sbsign sign --private-key "${pixmatic_sb_run}/db.key" \
-            --certificate "${pixmatic_sb_run}/db.pem" --output "${signed}" "${uki}" \
-            || _msg_error "Could not sign the UKI" 1
-        pixmatic_sb_cleanup
-        pixmatic_sb_verify "${signed}" || _msg_error "The UKI signature is not valid" 1
+        _msg_info "Waiting for the host to sign the UKI..."
+        cp -- "${uki}" "${pixmatic_exchange_dir}/to-host/unsigned.tmp"
+        mv -- "${pixmatic_exchange_dir}/to-host/unsigned.tmp" "${pixmatic_exchange_dir}/to-host/unsigned.efi"
+        # Si la firma falla o se cancela, el anfitrión para el contenedor
+        while [[ ! -e "${pixmatic_exchange_dir}/from-host/signed.efi" ]]; do sleep 0.5; done
+        cp -- "${pixmatic_exchange_dir}/from-host/signed.efi" "${signed}"
         uki="${signed}"
     else
         _msg_warning "The UKI is NOT signed: this ISO does not boot with Secure Boot enabled"

@@ -1,0 +1,4 @@
+#!/bin/bash
+# Sin root real no se puede montar devtmpfs: -N monta /dev con los
+# dispositivos del contenedor (ver también unshare).
+exec /usr/bin/pacstrap -N "$@"

@@ -1,0 +1,13 @@
+#!/bin/bash
+# pacstrap -N y arch-chroot -N crean otro espacio de usuarios. El contenedor ya
+# es uno, y anidarlo falla: se quitan esas opciones y se deja el resto.
+args=()
+while (( $# )); do
+    case "$1" in
+        --map-auto|--map-root-user) shift ;;
+        --setuid|--setgid) shift 2 ;;
+        -*) args+=("$1"); shift ;;
+        *) break ;;
+    esac
+done
+exec /usr/bin/unshare "${args[@]}" "$@"
