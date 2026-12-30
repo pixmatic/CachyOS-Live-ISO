@@ -10,7 +10,7 @@ actualizan con `git pull`/`git fetch`. Son clones parciales
 `clone-upstream-src.sh` los vuelve a clonar en los commits de la tabla; si se cambia uno, hay
 que actualizarlo también allí. El Calamares auditado (`42a91ab23`) ya no está en ninguna rama:
 GitHub aún lo da por su SHA, y su código está además en `upstream-saved/` (ignorado por git; va
-en la copia de `sync-repos`, decisiones §34).
+en la copia de `sync-home`, decisiones §34).
 
 Regla: se audita **lo que se empaqueta realmente**, no solo `master`.
 

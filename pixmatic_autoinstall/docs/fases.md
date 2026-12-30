@@ -388,10 +388,11 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
 - [x] Logo de CachyOS en claro, en lugar del de Omarchy (2026-12-27).
 - [x] `setup-pin` y `tpm-setup` en `/usr/local/lib/pixmatic/tpm/`, con enlaces en
       `/usr/local/bin` (2026-12-27, decisiones §25). Falta probarlo en una instalación.
-- [x] `sync-repos`: `~/repos` en Google Drive (2026-12-29, decisiones §34). Falta probarlo en una
+- [x] `sync-home`: `~/repos` en Google Drive (2026-12-29, decisiones §34). Falta probarlo en una
       instalación.
-- [x] `sync-repos --backup` y `--restore`, y módulo `85-repos.sh` (2026-12-29, decisiones §34).
+- [x] `sync-home --backup` y `--restore`, y módulo `85-home.sh` (2026-12-29, decisiones §34).
       Probados a mano con Drive real; el módulo, solo con un remoto simulado.
+- [x] También `~/.claude`, sin el login, y `~/.claude.json` (2026-12-30).
 - [x] `rclone.conf` en los dotfiles, cifrado (2026-12-30).
 
 ## Fase 6: restauración de la configuración

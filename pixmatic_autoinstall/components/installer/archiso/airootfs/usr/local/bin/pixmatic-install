@@ -68,12 +68,12 @@ gaming_pkgs=(cachyos-gaming-meta cachyos-gaming-applications)
 username="$(cfg user_name)"
 user_fullname="$(cfg user_fullname "")"
 chezmoi_repo="$(cfg chezmoi_repo "")"
-restore_repos="$(cfg restore_repos false)"
+restore_home="$(cfg restore_home false)"
 # El primer arranque solo conoce las claves de host de GitHub
 [[ -z ${chezmoi_repo} || ${chezmoi_repo} =~ ^git@github\.com:[A-Za-z0-9_][A-Za-z0-9._-]*/[A-Za-z0-9_][A-Za-z0-9._-]*$ ]] \
     || { echo "ERROR: chezmoi_repo: expected git@github.com:<owner>/<repo>.git" >&2; exit 1; }
-[[ ${restore_repos} != true || -n ${chezmoi_repo} ]] \
-    || { echo "ERROR: restore_repos needs chezmoi_repo (rclone.conf)" >&2; exit 1; }
+[[ ${restore_home} != true || -n ${chezmoi_repo} ]] \
+    || { echo "ERROR: restore_home needs chezmoi_repo (rclone.conf)" >&2; exit 1; }
 
 mnt="/mnt"
 log="/var/log/pixmatic-install.log"   # en el live; se copia al target al final
@@ -92,8 +92,8 @@ splash_theme="/usr/local/share/pixmatic/plymouth"
 setup_pin="/usr/local/share/pixmatic/setup-pin"
 # Para borrar y configurar el TPM, también en el sistema instalado (decisiones §25)
 tpm_setup="/usr/local/share/pixmatic/tpm-setup"
-# Copia de ~/repos en Google Drive, a mano (decisiones §34)
-sync_repos="/usr/local/share/pixmatic/sync-repos"
+# Copia de ~/repos y ~/.claude en Google Drive, a mano (decisiones §34)
+sync_home="/usr/local/share/pixmatic/sync-home"
 # Configuración del primer arranque (decisiones §22): unidad, script y módulos
 firstboot="/usr/local/share/pixmatic/firstboot"
 # Claves de chezmoi (decisiones §26): el contenedor que crea chezmoi-key.sh
@@ -303,7 +303,7 @@ aur_install() {  # <pkgbase>
 [[ -r ${splash_theme}/pixmatic.plymouth && -r ${splash_theme}/pixmatic.script ]] || die "missing ${splash_theme}"
 [[ -r ${setup_pin} ]] || die "missing ${setup_pin}"
 [[ -r ${tpm_setup} ]] || die "missing ${tpm_setup}"
-[[ -r ${sync_repos} ]] || die "missing ${sync_repos}"
+[[ -r ${sync_home} ]] || die "missing ${sync_home}"
 [[ -r ${firstboot}/firstboot && -r ${firstboot}/pixmatic-firstboot.service ]] || die "missing ${firstboot}"
 [[ -r ${pixmatic_sb_dir}/db.luks && -r ${pixmatic_sb_dir}/db.pem ]] \
     || die "missing the Secure Boot keys in ${pixmatic_sb_dir}"
@@ -456,8 +456,8 @@ if ! auth_check="$(pacman --config "${pacconf}" --dbpath "${work}/db" -U --print
     die "${auth_pkg##*/} cannot be installed from the current repos (see above): rebuild the ISO; nothing has been written to ${disk}"
 fi
 installs() { [[ ${resolved} == *" $1 "* ]]; }
-if [[ ${restore_repos} == true ]]; then
-    installs rclone || die "restore_repos needs the package rclone"
+if [[ ${restore_home} == true ]]; then
+    installs rclone || die "restore_home needs the package rclone"
 fi
 if [[ -n ${chezmoi_repo} ]]; then
     for pkg in chezmoi git openssh; do
@@ -525,8 +525,8 @@ install -Dm755 "${setup_pin}" "${mnt}/usr/local/lib/pixmatic/tpm/setup-pin"
 install -Dm744 "${tpm_setup}" "${mnt}/usr/local/lib/pixmatic/tpm/tpm-setup"
 mkdir -p "${mnt}/usr/local/bin"
 ln -sf -t "${mnt}/usr/local/bin" ../lib/pixmatic/tpm/{setup-pin,tpm-setup}
-install -Dm755 "${sync_repos}" "${mnt}/usr/local/lib/pixmatic/sync-repos"
-ln -sf -t "${mnt}/usr/local/bin" ../lib/pixmatic/sync-repos
+install -Dm755 "${sync_home}" "${mnt}/usr/local/lib/pixmatic/sync-home"
+ln -sf -t "${mnt}/usr/local/bin" ../lib/pixmatic/sync-home
 # Con esta marca, el initramfs del pacstrap sirve para el primer arranque: deja
 # la clave del disco en el llavero del kernel, para que setup-pin no vuelva a
 # pedir la llave (decisiones §22)

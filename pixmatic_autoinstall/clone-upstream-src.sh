@@ -6,7 +6,7 @@
 #   ./clone-upstream-src.sh [carpeta...]     (por defecto, todas)
 #
 # Clones parciales (--filter=blob:none), con el commit suelto (detached HEAD).
-# upstream-src/ no va en la copia de sync-repos (docs/decisiones.md §34).
+# upstream-src/ no va en la copia de sync-home (docs/decisiones.md §34).
 
 set -euo pipefail
 

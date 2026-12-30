@@ -2076,37 +2076,44 @@ indicar aplicación elegía la primera de su lista.
   funcionan.
 - Las reglas están probadas con reproductores simulados.
 
-## 34. `sync-repos`: `~/repos` en Google Drive (2026-12-29)
+## 34. `sync-home`: `~/repos` y `~/.claude` en Google Drive (2026-12-29)
 
-Pedido por el usuario. `sync-repos --push` o `--pull` copia, en un solo sentido, entre `~/repos` y la
-carpeta `repos` del remoto `google-drive` de `rclone`.
+Pedido por el usuario (hasta el 2026-12-30, `sync-repos`). `sync-home --push` o `--pull` copia, en un solo sentido, entre el `$HOME`
+y la carpeta `home` del remoto `google-drive` de `rclone`: `repos` y, desde el 2026-12-30, `.claude` y
+`.claude.json`.
 
-- El script, en `/usr/local/lib/pixmatic/sync-repos`, con enlace en `/usr/local/bin` (como §25). Lo
+- El script, en `/usr/local/lib/pixmatic/sync-home`, con enlace en `/usr/local/bin` (como §25). Lo
   pone el instalador.
 - Usa `rclone sync`: el destino queda idéntico al origen, y se borra lo que sobre. En Drive, lo
   borrado va a la papelera; en local, no hay copia.
-- Pide confirmación, y una segunda en `--pull` si `~/repos` no está vacía. `--push` se niega si
-  `~/repos` no existe o está vacía: borraría todo lo de Drive. `--dry-run` solo muestra los cambios.
+- Pide confirmación, y una segunda en `--pull` si ya hay algo en local. `--push` se niega si
+  falta o está vacío alguno de los tres: borraría lo de Drive. `--dry-run` solo muestra los cambios.
 - Drive no guarda los permisos: tras un `--pull`, los ficheros pierden el bit de ejecución. Los
   enlaces simbólicos se guardan como `.rclonelink`, y los documentos de Google se ignoran.
-- Excluye los directorios de compilación, dependencias y cachés (`target`, `node_modules`, `.venv`,
+- De `repos`, excluye los directorios de compilación, dependencias y cachés (`target`, `node_modules`, `.venv`,
   `__pycache__`, `.pio`...; lista en el script): no se copian; `--push` los borra de Drive
   (`--delete-excluded`) y `--pull` no toca los locales. Excepciones que sí se copian: `notis/dist` y `waysaver/tmp`. `build`,
   `dist`, `out` y `tmp`, solo en la raíz de cada proyecto: más adentro pueden ser código fuente
   (`qmk_firmware/lib/chibios/doc/build`). `.git` va siempre entero, y no se tiene en cuenta
   `.gitignore` ni `.git/info/exclude` (decisión del usuario).
 - `upstream-src` también se excluye: `clone-upstream-src.sh` lo vuelve a clonar.
-- **`--backup` y `--restore`** (el usuario): un solo `repos.tar.zst` en la raíz de Drive, para uso
+- **De `.claude`, excluye el login** (`.credentials.json`) **y lo temporal** (`cache`, `sessions`,
+  `daemon`, `shell-snapshots`...), solo en su raíz: los plugins pueden necesitar su `node_modules`.
+  Tras reinstalar hay que iniciar sesión. `.claude.json` no lleva tokens (comprobado). Claude Code
+  puede estar escribiendo: que un fichero cambie durante la copia no es un error.
+- Se sincroniza cada elemento por separado, nunca el `$HOME` entero: un error en los filtros no
+  puede borrar nada más.
+- **`--backup` y `--restore`** (el usuario): un solo `home/home.tar.zst` (`--push` y `--pull` no lo tocan), para uso
   ocasional y para cada reinstalación; `--push` y `--pull`, para el uso diario. Con decenas de miles
   de ficheros pequeños, bajar uno solo es mucho más rápido. Desatendidos y sin confirmación.
   - Mismas exclusiones, y `tar` sí conserva permisos y enlaces.
   - `zstd -15 --long=27`: con 643 MB de clones de prueba, `-19` tardaba seis veces más para ahorrar
     menos de un 1 %.
-  - `--backup` sustituye la copia anterior; falla si `~/repos` no existe o está vacía, o si algún
-    fichero cambia mientras se lee.
-  - `--restore` falla si `~/repos` ya existe. Descomprime en un directorio temporal del `$HOME` y lo
-    mueve al final: `~/repos` no queda a medias.
-- **Restauración automática**: módulo `85-repos.sh` del primer arranque, con `restore_repos` en
+  - `--backup` sustituye la copia anterior; falla si falta alguno de los tres, o si algún
+    fichero de `repos` cambia mientras se lee.
+  - `--restore` falla si ya existe alguno de los tres. Descomprime en un directorio temporal del `$HOME` y lo
+    mueve al final: nada queda a medias.
+- **Restauración automática**: módulo `85-home.sh` del primer arranque, con `restore_home` en
   `settings.jsonc`. Tres intentos; si falla, falla la instalación (§23).
 - **El remoto (`~/.config/rclone/rclone.conf`, con el token) tiene que venir de chezmoi**, cifrado y
   con `create_`: rclone reescribe el fichero al renovar el token, así que solo se crea si falta.
