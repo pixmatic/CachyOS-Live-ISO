@@ -23,12 +23,16 @@ perfil vacío produce la ISO oficial de escritorio. Detalle en
 `docs/build.md`.
 
 - `build.sh` — envoltorio de `buildiso.sh`
-  (`sudo ./pixmatic_autoinstall/build.sh -P <perfil> [-w] [-r] [-v]`; acepta
+  (`./pixmatic_autoinstall/build.sh -P <perfil> [-w] [-r] [-v]`; acepta
   las opciones de `buildiso.sh` salvo `-p`). Copia los scripts y `archiso/` a
   `build/pixmatic-<perfil>/tree`, aplica las capas (componentes del perfil y
   el perfil), genera la lista de paquetes y ejecuta `buildiso.sh` en la
-  copia. Resultado en `out/pixmatic/cachyos-pixmatic-<perfil>.iso`. Requiere
-  Arch/CachyOS con `archiso`.
+  copia. Resultado en `out/pixmatic/cachyos-pixmatic-<perfil>.iso`. Se lanza sin
+  `sudo` y construye en un contenedor de Podman sin root.
+- `container/` — imagen de ese contenedor: `Containerfile` y envoltorios de
+  `pacstrap`, `arch-chroot` y `unshare` para trabajar sin root real.
+- `host-root.sh` — lo que `build.sh` hace con `sudo` en el anfitrión: huella del
+  disco y firma de la UKI.
 - `gen_iso_fn.sh`, `trap_exit.sh` — sustituyen a esas funciones de
   `util-iso.sh` en la copia (nombre fijo de la ISO; sin falso aviso de error
   al terminar). No cambian el contenido de la ISO.

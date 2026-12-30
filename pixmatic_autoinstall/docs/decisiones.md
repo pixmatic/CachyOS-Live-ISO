@@ -36,8 +36,8 @@ y se anota aquí.
 - **Paquetes compilados para x86-64-v3** (2026-11-16): el `archiso/pacman.conf`
   del overlay añade `[cachyos-v3]`, `[cachyos-extra-v3]`, `[cachyos-core-v3]`
   (`mirror.cachyos.org/repo/$arch_v3`) delante de `[cachyos]`. La ISO no
-  arranca en CPUs sin -v3; `build.sh` aborta si el host no soporta -v3
-  (mkarchiso ejecuta los scriptlets en el host). El `pacman.conf` del propio
+  arranca en CPUs sin -v3; `build.sh` aborta si la CPU no soporta -v3
+  (mkarchiso ejecuta los scriptlets durante la build). El `pacman.conf` del propio
   live (`airootfs/etc/pacman.conf`) sigue siendo el genérico de upstream.
 - **Exclusivamente UEFI con systemd-boot** (2026-11-16; desde el 2026-12-26, con
   una UKI en lugar de systemd-boot, §18), sin GRUB ni syslinux:
@@ -1395,7 +1395,8 @@ Componente `components/secureboot`. Auditado `archiso` 92-1 y
 - **Sin parchear `mkarchiso`**: carga `profiledef.sh` después de definir sus
   funciones, así que `profiledef.append.sh` añade el modo de arranque
   `uefi.pixmatic-uki`. La UKI se monta con `ukify` y se firma en
-  `_add_xorrisofs_options_*`, lo último antes de `xorriso`. Depende de funciones
+  `_add_xorrisofs_options_*`, lo último antes de `xorriso` (desde el 2026-12-30, la
+  firma el anfitrión, §36). Depende de funciones
   internas de `mkarchiso`: revisar cuando cambie.
 - **Squashfs firmado con una clave de un solo uso** (CMS, `cms_verify=y`), creada
   en `/run` y borrada al acabar; su certificado va en el initramfs, dentro de la
@@ -1407,7 +1408,7 @@ Componente `components/secureboot`. Auditado `archiso` 92-1 y
 - La build se detiene si el initramfs no lleva el certificado o ese hook, si la
   firma del squashfs o de la UKI no es válida, o si hay otros `.efi` o claves
   privadas en la imagen.
-- **Firmada por defecto**, con una llave FIDO2 al final de la build. `build.sh -u`
+- **Firmada por defecto**, con una llave FIDO2 al principio de la build (§36). `build.sh -u`
   la deja sin firmar. No se firma si el live no lleva la autenticación.
 - **Cada ISO firmada con la `db` real vale en el equipo hasta revocarla en `dbx`**,
   aunque se borre, con los fallos que tenga: firmar solo las que se vayan a usar.
@@ -2186,3 +2187,34 @@ conservan los dos antiguos y `chezmoi-key.sh`; `chezmoi.luks` sigue yendo en la 
 - **Descartado**: importarlos con `pk12util` en los almacenes NSS (`key4.db`) sin contraseña maestra, porque la
   clave la podría leer cualquier programa del usuario; llevarlos en chezmoi, porque la clave de
   `age` se lee desde la sesión; y `tpm2-pkcs11`, porque exige dar acceso al TPM al usuario.
+
+## 36. Build en un contenedor de Podman sin root (2026-12-30)
+
+Decisión del usuario: no instalar las herramientas de build en el anfitrión y ganar seguridad, sin
+trabajar dentro del contenedor. Uso y detalle en [build.md](build.md#contenedor-de-build).
+
+- **Podman sin root, no Distrobox**: Distrobox monta en el contenedor `$HOME`, `/dev` y el sistema del
+  anfitrión. Aquí el root del contenedor es un UID sin privilegios fuera, y no ve discos, llaves ni
+  `/dev/mapper`.
+- **`build.sh` sigue siendo el único comando**, ahora sin `sudo`. Pide `sudo` solo para lo que necesita root
+  de verdad: leer la huella del disco, firmar y volcar.
+- **La UKI se firma en el anfitrión**: la clave no entra en el contenedor. `mkarchiso` deja la UKI en un
+  directorio y espera a que aparezca firmada en otro, que solo puede leer. Se firma una copia que
+  el contenedor no puede tocar.
+- **La llave se pide al principio** (el usuario, 2026-12-30), para no estar pendiente de la firma. A cambio, la
+  clave `db` está en `/run`, legible solo por root, toda la build y no unos segundos. `secrets.luks` se
+  cierra enseguida. Un proceso de root (`host-root.sh signer`) la borra al firmar, o si la build termina o se
+  interrumpe antes.
+- **`build-iso`** (pedido por el usuario): atajo de `build.sh -P cli -d`, con confirmación. Lo pone el instalador
+  en `/usr/local/lib/pixmatic/build-iso`, con enlace en `/usr/local/bin` (como §25). Usa el repo de
+  `~/repos/CachyOS-Live-ISO`.
+- **Contenedor nuevo en cada build**, sin caché de paquetes ni árbol de trabajo que mantener.
+- **Tres envoltorios** (`container/`): sin root real no se puede montar `devtmpfs`. `pacstrap` y
+  `arch-chroot` van con `-N`, y `unshare`, sin crear otro espacio de usuarios. Dependen de
+  `arch-install-scripts`.
+- **El `pacman` de CachyOS** en la imagen: el de Arch rechaza los paquetes `x86_64_v3`. Su clave sale del
+  llavero del anfitrión.
+- **`CAP_SYS_ADMIN` y `/proc` sin máscara**, para los montajes: solo valen dentro del espacio de usuarios
+  del contenedor, pero amplían la parte del kernel a su alcance.
+- **Límite aceptado**: el anfitrión firma la UKI que le da el contenedor. Un paquete malicioso podría acabar
+  en una ISO firmada, igual que antes.

@@ -22,6 +22,14 @@ Construida desde `pixmatic_autoinstall/` (ver [build.md](build.md)).
       `cli` (esta ISO) y componente `installer`. Comprobado con un
       `buildiso.sh` simulado: un perfil vacío da el mismo árbol que upstream
       y `cli`, el mismo que antes del cambio.
+- [x] Build en un contenedor de Podman sin root (2026-12-30, decisiones §36). Probado: build completa sin
+      firma, con los mismos paquetes, permisos y propietarios que la ISO anterior; firma con un `sudo`
+      simulado y una clave de prueba; interrupción y fallo de la firma.
+- [x] Atajo `build-iso` en `/usr/local/bin`, que pone el instalador (2026-12-30). Sin probar en una instalación.
+- [x] Build real con la llave y `-d` (el usuario, 2026-12-30), aún con la firma al final: firma válida con la
+      `db` real y la partición interna con esa ISO.
+- [ ] Probar (el usuario) la llave al principio de la build, y arrancar la ISO; después, desinstalar `archiso` y
+      `systemd-ukify` del anfitrión.
 - [ ] **Construir y arrancar en VM** (`build.sh -P cli`): build, arranque, `settings.jsonc`
       presente. (`cachyos-installer` ya no va en la ISO: la prueba de
       instalación es la de `pixmatic-install`, Fase 4.)

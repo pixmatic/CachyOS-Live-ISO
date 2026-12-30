@@ -7,48 +7,49 @@ cómo se comporta el live del perfil `cli`.
 ## Uso
 
 ```bash
-sudo ./pixmatic_autoinstall/build.sh -P <perfil> [opciones de buildiso.sh salvo -p]
+./pixmatic_autoinstall/build.sh -P <perfil> [opciones de buildiso.sh salvo -p]
 ```
 
 El perfil es obligatorio. El de la ISO de consola con el instalador propio es
-**`cli`**: `sudo ./pixmatic_autoinstall/build.sh -P cli`.
+**`cli`**: `./pixmatic_autoinstall/build.sh -P cli`.
 
 Funciona desde cualquier directorio (calcula las rutas desde su propia
 ubicación). El `buildiso.sh` de upstream ignora `pixmatic_autoinstall/`: con
 él sale la ISO oficial de escritorio.
 
-### Herramientas del host
+### Contenedor de build
 
-Para el perfil `cli` (comprobado el 2026-12-27 en el sistema instalado, con
-`archiso` 92):
+La build se hace en un contenedor de Podman sin root, con Arch mínimo y las
+herramientas ([decisiones.md §36](decisiones.md#36-build-en-un-contenedor-de-podman-sin-root-2026-12-30)).
+`build.sh` se lanza **sin `sudo`** y se encarga de todo: crea la imagen si falta,
+se vuelve a ejecutar dentro y borra el contenedor al terminar.
 
-```bash
-sudo pacman -S --needed archiso systemd-ukify sbsigntools \
-    base-devel git jq curl openssl mkinitcpio \
-    cryptsetup libfido2 tpm2-tss json-c pam polkit p11-kit
-```
+| Dónde | Qué |
+|---|---|
+| Contenedor | capas, paquetes propios, `mkarchiso`, squashfs, UKI sin firmar e ISO final |
+| Anfitrión, con `sudo` | `host-root.sh digest` (huella del disco), `host-root.sh signer` (firma; pide la llave FIDO2 al principio) y, con `-d`, `write-partition.sh` |
 
-| Paquetes | Para qué | En el sistema instalado |
-|---|---|---|
-| `archiso` | `mkarchiso`; trae como dependencias `arch-install-scripts`, `squashfs-tools`, `erofs-utils`, `mtools`, `dosfstools`, `e2fsprogs`, `libisoburn` y `libarchive` | **faltaba** |
-| `systemd-ukify` | montar la UKI de la ISO | **faltaba** |
-| `sbsigntools` | `sbverify`: comprobar la firma (no hace falta con `-u`) | **faltaba** |
-| `base-devel`, `git` | `makepkg` de los paquetes propios; el repositorio | ya estaba |
-| `cryptsetup`, `libfido2`, `tpm2-tss`, `json-c`, `pam` | bibliotecas con las que se compila `pixmatic-auth`; `cryptsetup` abre además `secrets.luks` | ya estaba |
-| `polkit`, `p11-kit`, `openssl` | dependencias y cabeceras de `pixmatic-certs` | ya estaba |
-| `jq`, `curl`, `openssl`, `mkinitcpio` | `settings.jsonc`, mirrorlist, clave del squashfs, `lsinitcpio` | ya estaba |
-
-- **No van en `settings.jsonc`**: en próximas instalaciones este proyecto se
-  usará dentro de Distrobox, y ahí se instalan estas herramientas.
-- `mkinitcpio-archiso` no hace falta en el host, aunque lo pida el README de
-  upstream: va en la lista de paquetes de la ISO y se usa en su chroot.
-- `grub` solo hace falta para la ISO oficial (perfil vacío), no para `cli`.
-- También: root y, con repos x86-64-v3 (como `cli`), una CPU con x86-64-v3.
+- **Imagen** `localhost/pixmatic-iso:<huella de container/>`, de 1 GB: se rehace sola
+  si cambia algo de `container/`. **`-i`** la rehace para actualizar las
+  herramientas; `build.sh` avisa si tiene más de 30 días.
+- **Herramientas**: las del `Containerfile`. Si un paquete propio necesita otra para
+  compilarse, se añade ahí. `mkinitcpio-archiso` no hace falta, aunque lo pida el
+  README de upstream: se usa en el chroot de la ISO.
+- **El contenedor solo ve**, en solo lectura, los scripts, `archiso/`, `components/`,
+  `packages/`, el perfil y los ficheros de `secureboot.list` (`secrets.luks`, cifrado).
+  Escribe en `out/pixmatic/`.
+- **El árbol de trabajo se borra con el contenedor**: `-c` y `-w` ya no cambian nada.
+  `build/` ya no se usa en el anfitrión.
+- **En el anfitrión** hacen falta `podman`, `jq`, `cryptsetup`, `libfido2`, los
+  llaveros de CachyOS y `sbsigntools` (no con `-u`). `archiso` y `systemd-ukify`, no.
+  `sbsigntools` no está en `settings.jsonc`.
+- Con repos x86-64-v3 (como `cli`), una CPU con x86-64-v3.
 
 ### Instalador en una partición interna
 
 ```bash
-sudo ./pixmatic_autoinstall/build.sh -P cli -d       # construir y volcar
+build-iso                                            # construir y volcar, con confirmación
+./pixmatic_autoinstall/build.sh -P cli -d            # lo mismo, sin confirmación
 sudo ./pixmatic_autoinstall/write-partition.sh <iso> # volcar una ISO ya hecha
 sudo ./pixmatic_autoinstall/write-partition.sh -c    # solo comprobar el destino
 ```
@@ -124,11 +125,10 @@ Notas:
   Pone `bootmodes` y `cert_list` y quita `efiboot` de upstream. El perfil tiene que
   traer `archiso/efiboot/cmdline` (admite comentarios `#` y las variables
   `%INSTALL_DIR%`, `%ARCH%`, `%ARCHISO_UUID%` y `%ARCHISO_LABEL%`). Requiere
-  `systemd-ukify` en el host y, para firmar, `sbsigntools` y el componente
-  `installer`. `build.sh` guarda en la ISO la huella del disco del sistema, o el
+  el componente `installer` para firmar. `build.sh` guarda en la ISO la huella del disco del sistema, o el
   `disk.digest` del directorio de claves si existe (para una VM); sin ella, el live
   solo admite llaves.
-  La UKI se firma por defecto y pide una llave al final: lanzar la build en un
+  La UKI se firma por defecto y pide una llave al principio: lanzar la build en un
   terminal. Con `-u`, sin firma.
 - **`components/installer`**: el instalador propio y su menú en el live
   (`pixmatic-install`, `pixmatic-menu`, `pixmatic-rescue`,
@@ -150,10 +150,9 @@ Notas:
 
 ## Qué hace `build.sh`
 
-Es un **envoltorio de `buildiso.sh`**:
+Es un **envoltorio de `buildiso.sh`**. Dentro del contenedor:
 
-1. Copia `*.sh` y `archiso/` a `build/pixmatic-<perfil>/tree` (ignorado por
-   git). Nada más de `pixmatic_autoinstall/` (p. ej. `upstream-src/`) acaba
+1. Copia `*.sh` y `archiso/` a `build/pixmatic-<perfil>/tree`. Nada más de `pixmatic_autoinstall/` (p. ej. `upstream-src/`) acaba
    en la ISO: solo lo que aportan las capas.
 2. Capa a capa, borra las rutas de su `remove.list` y aplica su overlay
    `archiso/`.
@@ -163,7 +162,7 @@ Es un **envoltorio de `buildiso.sh`**:
    `packages_desktop.x86_64`, porque el `prepare_profile()` de upstream copia
    ese fichero sobre `packages.x86_64`. Después compila los paquetes de los
    `packages.local` con `makepkg`, como el dueño del repo (`makepkg` no admite
-   root) y en un directorio temporal. Hacen falta en el host sus dependencias.
+   root) y en un directorio temporal. Sus dependencias van en la imagen del contenedor.
    Copia los ficheros de los `secureboot.list`; se comprueban también antes de
    empezar, para no fallar a mitad.
 4. Añade los `profiledef.append.sh` de las capas al final de la copia de
@@ -174,7 +173,7 @@ Es un **envoltorio de `buildiso.sh`**:
    comentarios, a `/etc/pixmatic/settings.jsonc`, para poder editarlo en el
    live; `pixmatic-install` quita las líneas que empiezan por `//` al leerlo
    (solo comentarios de línea completa, para no romper valores con `//`).
-   Antes lo valida igual que el instalador (requiere `jq` en el host; aborta
+   Antes lo valida igual que el instalador (aborta
    si no es un objeto JSON). Los permisos (`/etc/pixmatic` 700, el fichero
    600) los pone el `profiledef.append.sh` de `installer`.
 6. Añade al final de la copia de `util-iso.sh` un `import` de:
