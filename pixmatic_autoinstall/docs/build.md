@@ -25,7 +25,7 @@ Para el perfil `cli` (comprobado el 2026-12-27 en el sistema instalado, con
 ```bash
 sudo pacman -S --needed archiso systemd-ukify sbsigntools \
     base-devel git jq curl openssl mkinitcpio \
-    cryptsetup libfido2 tpm2-tss json-c pam
+    cryptsetup libfido2 tpm2-tss json-c pam polkit p11-kit
 ```
 
 | Paquetes | Para qué | En el sistema instalado |
@@ -33,8 +33,9 @@ sudo pacman -S --needed archiso systemd-ukify sbsigntools \
 | `archiso` | `mkarchiso`; trae como dependencias `arch-install-scripts`, `squashfs-tools`, `erofs-utils`, `mtools`, `dosfstools`, `e2fsprogs`, `libisoburn` y `libarchive` | **faltaba** |
 | `systemd-ukify` | montar la UKI de la ISO | **faltaba** |
 | `sbsigntools` | `sbverify`: comprobar la firma (no hace falta con `-u`) | **faltaba** |
-| `base-devel`, `git` | `makepkg` del paquete propio `pixmatic-auth`; el repositorio | ya estaba |
-| `cryptsetup`, `libfido2`, `tpm2-tss`, `json-c`, `pam` | bibliotecas con las que se compila `pixmatic-auth`; `cryptsetup` abre además `db.luks` | ya estaba |
+| `base-devel`, `git` | `makepkg` de los paquetes propios; el repositorio | ya estaba |
+| `cryptsetup`, `libfido2`, `tpm2-tss`, `json-c`, `pam` | bibliotecas con las que se compila `pixmatic-auth`; `cryptsetup` abre además `secrets.luks` | ya estaba |
+| `polkit`, `p11-kit`, `openssl` | dependencias y cabeceras de `pixmatic-certs` | ya estaba |
 | `jq`, `curl`, `openssl`, `mkinitcpio` | `settings.jsonc`, mirrorlist, clave del squashfs, `lsinitcpio` | ya estaba |
 
 - **No van en `settings.jsonc`**: en próximas instalaciones este proyecto se
@@ -93,7 +94,7 @@ para que una errata no se ignore en silencio:
 | `packages.remove` | paquetes que se quitan de la lista; falla si alguno no está (errata o cambio de la lista base no seguido) |
 | `packages.add` | paquetes que se añaden; los que ya estén no se repiten (dos capas pueden necesitar el mismo) |
 | `packages.local` | paquetes propios (`packages/<nombre>/`) que se compilan y se dejan en el live, en `/usr/local/share/pixmatic/packages/<nombre>.pkg.tar.zst`, sin instalarlos |
-| `secureboot.list` | ficheros del directorio de claves de Secure Boot (`-k`; por defecto, `pixmatic_autoinstall/secureboot/`, ignorado por Git) que se copian al live, en `/usr/local/share/pixmatic/secureboot/`, tras comprobarlos con su `SHA256SUMS`. No admite `kek*` ni `*.key` |
+| `secureboot.list` | ficheros del directorio de secretos (`-k`; por defecto, `pixmatic_autoinstall/secrets/`, ignorado por Git) que se copian al live, en `/usr/local/share/pixmatic/secureboot/`. No admite `kek*` ni `*.key` |
 | `profiledef.append.sh` | se añade al final de `profiledef.sh`, en el orden de las capas |
 | `settings.jsonc` | configuración de `pixmatic-install`: se usa el de la **última** capa que lo tenga, entero (no se mezclan: se perderían los comentarios) |
 | `prepare_profile.sh` | sustituye al `prepare_profile()` de upstream. Solo en una capa, y exige `prepare_profile.upstream` |
@@ -135,7 +136,7 @@ Notas:
   `/etc/profile.d/pixmatic-menu.sh`), `settings.jsonc`, sus permisos y los
   paquetes que necesita en el live (`packages.add`: `arch-install-scripts`,
   `chwd`, `jq`, `dialog`, `sbsigntools` y las herramientas de disco). Lleva
-  también `db.luks` y `db.pem` (`secureboot.list`), el desbloqueo de la raíz con PIN o
+  también `secrets.luks` (decisiones §35) y `db.pem` (`secureboot.list`), el desbloqueo de la raíz con PIN o
   llave (`unlock-root`, decisiones §19), su tema de Plymouth (§24), `setup-pin` (§20), `tpm-setup` (§25) y el hook que firma la UKI
   ([decisiones.md §18](decisiones.md#18-secure-boot-con-claves-propias-2026-12-26)):
   **la ISO no se publica**.

@@ -70,20 +70,20 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       `gaming_packages`.
 - [x] Utilidades del ecosistema de Hyprland, en su propio grupo (2026-12-27,
       decisiones §8).
-- [ ] Ecosistema de Hyprland: arranque (`hyprpolkitagent`, `hyprsunset`),
+- [ ] Ecosistema de Hyprland: arranque (`hyprsunset`),
       configuración (`hyprlock`) y atajos
       (`hyprlock`, `hyprshot`).
 - [x] Pantalla (4K a 120 Hz, HDR, VRR, escala), tema oscuro y diálogos de archivos
-      (2026-12-28, decisiones §27). Falta en una instalación limpia.
+      (2026-12-28, decisiones §27). Instalación limpia: 2026-12-30.
 - [x] Ventanas: escritorio nuevo para cada una, `SUPER+TAB`, mosaico sin huecos y bordes
       para OLED (2026-12-28, decisiones §28).
 - [x] Con `quickshell`: lanzador en lugar del fondo, reloj, bandeja, notificaciones y vista
       de escritorios (2026-12-28, decisiones §29).
 - [x] Alacritty: colores, fuente, historial, copiar y pegar; y en fish, `Ctrl+X` y sin texto
-      de bienvenida (2026-12-28, decisiones §30). Falta en una instalación limpia.
-- [ ] `pam_pixmatic` con `hyprpolkitagent` (decisiones §17): un espacio como
-      «usar llave», y no pasar del PIN a la llave tras un fallo. Hasta
-      entonces, polkit con el PIN.
+      de bienvenida (2026-12-28, decisiones §30). Instalación limpia: 2026-12-30.
+- [ ] Ventana de polkit propia, con `quickshell`: pestañas para el PIN y la llave (2026-12-30,
+      decisiones §17), y `pam_pixmatic` 0.1.6. En los dotfiles. Falta en
+      una instalación limpia.
 - [ ] Almacén de claves (`org.freedesktop.secrets`) para VS Code, Chromium y
       `github-cli`: elegir entre `kwallet` (ya llega como dependencia) y
       `gnome-keyring`, comprobar que las aplicaciones lo detectan en Hyprland
@@ -98,8 +98,9 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       subvolumen propio para `/var/lib/ollama` (está en `@`: los modelos
       entrarían en los snapshots).
 - [ ] Elegir gestor de archivos: Dolphin o COSMIC Files (el usuario).
-- [ ] Probar `aur_packages` en una instalación, y Keyguard con el PIN por polkit
-      (decisiones §21; necesita `hyprpolkitagent` en marcha).
+- [x] `aur_packages` en una instalación (2026-12-30): `keyguard-bin` y `lmstudio-bin`.
+- [ ] Probar Keyguard con el PIN por polkit
+      (decisiones §21; con la ventana de `quickshell`).
 - [ ] Elegir visor de imágenes: `qimgv-git` o `cosmic-viewer` (el usuario); si
       ninguno convence, empaquetar XnView MP.
 - [x] Elegir terminal: `alacritty` (2026-12-28, decisiones §30).
@@ -291,6 +292,12 @@ En este orden, para no quedarse sin `sudo` por un fallo del módulo:
       root se puede renombrar y sustituir; haría falta proteger también el
       directorio o usar `chattr +i`. Hay que ver el choque con chezmoi
       (Fase 6). Alternativa ya disponible: `methods=fido2` en `sudo` y polkit.
+      Incluye la ventana gráfica (el usuario, 2026-12-30): `Polkit.qml` y el resto de
+      `~/.config/quickshell` los puede cambiar cualquier programa del usuario, y
+      Quickshell los recarga solo. Posible arreglo: instalarlos en un directorio de
+      root y lanzar `quickshell` desde ahí. Solo sirve si se protege también lo que lo
+      lanza (`hyprland.lua`) y que otro programa no ocupe su sitio como agente de
+      polkit o dibuje una ventana igual.
 
 ## Fase 5c: Secure Boot con claves propias — terminada
 
@@ -358,10 +365,11 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
 - [x] Unidad de systemd y script (2026-12-27): se deshabilita al empezar; salida en tty1 y log; si
       falla, se detiene y deja la consola; si termina bien, reinicia.
 - [x] Instalador: un fallo del AUR detiene la instalación, tras tres intentos, y el log
-      queda en el disco también si falla (2026-12-27). Falta probarlo en una instalación.
+      queda en el disco también si falla (2026-12-27). Log en el disco, comprobado en una
+      instalación (2026-12-30); los fallos, sin probar.
 - [x] `setup-pin` al empezar, sin volver a pedir la llave (2026-12-27).
 - [x] El instalador borra el PIN del TPM anterior: el primer arranque pide siempre una
-      llave y pone un PIN nuevo (2026-12-28). Falta probarlo en una instalación.
+      llave y pone un PIN nuevo (2026-12-28). Probado en una instalación (2026-12-30).
 - [x] El instalador copia `settings.jsonc` al sistema y habilita la unidad (2026-12-27).
 - [x] Movido al script lo acordado, incluida la activación de Hyprland (2026-12-27).
 - [x] Probado (2026-12-27): script completo en un contenedor con una copia del sistema
@@ -369,7 +377,12 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
       y el TPM real, y `unlock-root` simulado. Sin probar: llave FIDO2 real, tty1 y ufw,
       sddm y CUPS, que no están instalados.
 - [ ] Configurar lo que hoy solo se instala (libvirt, Ollama…).
-- [ ] Probar (el usuario): instalación completa, y un fallo provocado (no arranca
+- [x] Instalación completa en el equipo con el estado de `22e620e` (el usuario, 2026-12-30):
+      funciona. Comprobado después en el sistema: todos los módulos terminan y reinicia, PIN
+      nuevo ligado a los PCR, UKI firmada y arrancada con Secure Boot activo, `/proc/cmdline`
+      igual que `/etc/kernel/cmdline`, dotfiles y `$HOME` restaurados, Hyprland a 4K y
+      120 Hz, ninguna unidad fallida y ningún `.pacnew`.
+- [ ] Probar (el usuario): un fallo provocado (no arranca
       Hyprland, el error se ve en tty1 y se puede entrar por la consola).
 
 ## Fase 5e: pantalla de desbloqueo
@@ -382,25 +395,39 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
 - [x] Comprobación contrastada con la cabecera y el TPM reales (2026-12-27): SRK y política
       coinciden con las calculadas.
 - [x] Arranque real en el sistema ya instalado (el usuario, 2026-12-27): funciona.
-- [ ] Probar en una instalación limpia, y los casos que falten (el usuario): PIN de 6 y de 4 dígitos, `-`, dos fallos y
+- [x] Instalación limpia (el usuario, 2026-12-30).
+- [ ] Probar los casos que falten (el usuario): PIN de 6 y de 4 dígitos, `-`, dos fallos y
       llave, Intro y llave; fondo rojo con el TPM borrado; el primer arranque en tty1 tras
       Plymouth, y el paso a Hyprland.
 - [x] Logo de CachyOS en claro, en lugar del de Omarchy (2026-12-27).
 - [x] `setup-pin` y `tpm-setup` en `/usr/local/lib/pixmatic/tpm/`, con enlaces en
-      `/usr/local/bin` (2026-12-27, decisiones §25). Falta probarlo en una instalación.
-- [x] `sync-home`: `~/repos` en Google Drive (2026-12-29, decisiones §34). Falta probarlo en una
-      instalación.
+      `/usr/local/bin` (2026-12-27, decisiones §25). Instalado así el 2026-12-30.
+- [x] `sync-home`: `~/repos` en Google Drive (2026-12-29, decisiones §34). Instalado el
+      2026-12-30.
 - [x] `sync-home --backup` y `--restore`, y módulo `85-home.sh` (2026-12-29, decisiones §34).
-      Probados a mano con Drive real; el módulo, solo con un remoto simulado.
+      Probados a mano con Drive real; el módulo, en una instalación (2026-12-30): 6,5 GiB
+      restaurados.
 - [x] También `~/.claude`, sin el login, y `~/.claude.json` (2026-12-30).
 - [x] `rclone.conf` en los dotfiles, cifrado (2026-12-30).
 
 ## Fase 6: restauración de la configuración
 
+- [x] `secrets.luks`: contenedor único de secretos, con las tres llaves reales, las claves de Secure Boot
+      y chezmoi y los certificados personales (2026-12-30, decisiones §35).
+- [ ] Build, `pixmatic-gate` e instalador con `secrets.luks` (2026-12-30). Probada solo la carga de los
+      secretos, con órdenes simuladas. Falta una build firmada y una instalación (el usuario);
+      después, retirar `secureboot/db.luks`, `chezmoi.luks` y `chezmoi-key.sh`.
+- [ ] Certificados en Chromium y Firefox (decisiones §35): paquete `pixmatic-certs`, su instalación y módulo
+      `87-certificates.sh` (2026-12-30).
+  - [x] Prototipo con la ventana de polkit, en los dos navegadores (el usuario, 2026-12-30).
+  - [x] `packages/pixmatic-certs/test.sh`: TLS 1.2 y 1.3, sin autorizar y con espera, en los dos, con una
+        autorización simulada (2026-12-30).
+  - [x] Con los certificados reales, en los dos navegadores del sistema instalado (el usuario, 2026-12-30).
+  - [ ] En una instalación (el usuario).
 - [x] Paquetes `chezmoi` y `etckeeper` instalados (2026-12-27).
 - [ ] `/etc` con **etckeeper**: no restaura nada; el script de primer arranque hace
       `init` y commits en sus distintas fases, y habilita `etckeeper.timer`
-      (decisiones §22). Falta probarlo en una instalación.
+      (decisiones §22). Repo creado y timer habilitado en una instalación (2026-12-30).
 - [ ] `$HOME` con **chezmoi** (dotfiles):
   - [x] `chezmoi-key.sh`: crea la clave de `age` en `chezmoi.luks` (2026-12-28, decisiones
         §26). Probado con llaves simuladas.
@@ -410,7 +437,7 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
   - [x] El instalador abre el contenedor y el primer arranque aplica chezmoi (2026-12-28).
         Probado el módulo contra GitHub en un `$HOME` temporal, con otra clave SSH, y la
         lectura del contenedor con un volumen simulado.
-  - [ ] Probarlo en una instalación (el usuario).
+  - [x] Probado en una instalación (el usuario, 2026-12-30).
   - [x] Repo de dotfiles, privado: `pixmatic/dotfiles` (2026-12-28).
   - [ ] Añadir la configuración, una aplicación cada vez. Hecho: `.gitconfig`,
         `hyprland.lua`, `spotify-launcher.conf`, `gtk-3.0/settings.ini`,

@@ -39,7 +39,10 @@ perfil vacío produce la ISO oficial de escritorio. Detalle en
   con sus referencias de vigilancia (`prepare_profile.upstream`,
   `pacman.conf.upstream`) y `components.list` (incluye `installer` y
   `secureboot`).
-- `test-keys.sh` — claves de Secure Boot de prueba, para VM.
+- `secrets-keys.sh`, `secrets.sh` — contenedor de secretos `secrets/secrets.luks`
+  (ignorado por Git): inscribir las llaves FIDO2, abrirlo, cerrarlo y añadir
+  certificados.
+- `test-keys.sh` — contenedor de secretos de prueba, para VM.
 - `components/secureboot/` — arranque con una UKI (firmada; `build.sh -u`, sin firma) y
   squashfs verificado; nunca da una consola sin autenticarse (`pixmatic-gate`).
 - `components/installer/` — el instalador propio, reutilizable por cualquier
@@ -65,6 +68,8 @@ perfil vacío produce la ISO oficial de escritorio. Detalle en
 - `packages/pixmatic-auth/` — paquete propio que instala el instalador:
   autenticación sin contraseña con el PIN del TPM2 o las llaves FIDO2 del
   LUKS2 (servicio, módulo PAM y `test.sh`; `docs/decisiones.md` §17).
+- `packages/pixmatic-certs/` — paquete propio: certificados personales en Chromium y
+  Firefox, con cada uso autorizado por polkit (`docs/decisiones.md` §35).
 - `profiles/*-local/` — perfiles privados (ignorados por git).
 - `docs/` — auditorías de los instaladores oficiales, comparaciones,
   decisiones y el protocolo de sincronización con upstream (índice en

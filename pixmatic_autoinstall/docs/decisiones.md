@@ -1239,9 +1239,9 @@ abren el disco (§12): no hay un segundo registro.
   texto, así que se ignoran los que no lo exijan (y, en las llaves, el toque).
 - **Límite de intentos en el servicio**: los fallos del PIN cuentan para el
   bloqueo global del TPM, compartido con el arranque, y acertar no los borra.
-  El servicio no prueba el PIN si el TPM ya lleva la mitad de su límite, para
-  que un proceso del usuario no pueda provocar el bloqueo. Además, 5 fallos
-  seguidos del PIN (3 de la llave) bloquean ese método 10 minutos; una llave
+  Desde el 2026-12-30 (0.1.6, el usuario), el servicio prueba el PIN hasta que el TPM
+  llegue a su límite; antes paraba a la mitad y tras 5 fallos seguidos. 3 fallos
+  seguidos de la llave la bloquean 10 minutos; una llave
   correcta desbloquea también el PIN. Un PIN del TPM erróneo se vuelve a
   preguntar, hasta 3 veces, antes de pasar a la llave.
 - **Una sola llave conectada**: con varias, el PIN iría a la primera inscrita y
@@ -1273,12 +1273,11 @@ abren el disco (§12): no hay un segundo registro.
   Lo que dependa de él se anota aquí y lo traslada el usuario.
 - **Límites del TPM del equipo de destino** (los fija `refind_boot`): 6 fallos
   desde el 2026-12-26 (antes, 3), cambiado por el usuario, y se recupera 1
-  cada 24 h con el equipo encendido, sin contraseña para ponerlo a cero. Con la regla de la mitad, el servicio
-  admite **3 fallos del PIN** y reserva 3 para el arranque, los que da
-  `cryptsetup`; después, en la sesión solo vale la llave hasta que el TPM
-  olvide un fallo. Un proceso del usuario puede gastar esos 3 fallos.
-  **Aceptado por el usuario**: se mantiene el PIN en la sesión, con la llave
-  de reserva. Descartado, por ahora: solo la llave (`methods=fido2`).
+  cada 24 h con el equipo encendido, sin contraseña para ponerlo a cero. **La sesión puede
+  gastar los 6** (el usuario, 2026-12-30; antes se reservaban 3 para el arranque): bloqueado el
+  TPM, el PIN no vale ni en la sesión ni al arrancar, y se entra con una llave. También puede
+  provocarlo un proceso del usuario. Se mantienen los 2 intentos por arranque (§19). Descartado,
+  por ahora: solo la llave (`methods=fido2`).
 - **Cuentas bloqueadas (`!`), no con contraseña vacía**: el `pam_unix` de
   Arch lleva `nullok`. Desaparecen `user_pass` y `root_pass` de
   `settings.jsonc`, y con ellas el problema de no publicarlas.
@@ -1299,12 +1298,23 @@ momento se usa con el PIN del TPM (decisión del usuario); arreglos, pendientes:
 
 - No envía respuestas vacías (`src/ui/Dialog.cpp`): «Intro: usar llave» no
   funciona. A la llave solo se llega sin PIN inscrito, tras 3 fallos del PIN o
-  con el TPM bloqueado o no disponible. Arreglo previsto: que `pam_pixmatic`
-  acepte también un espacio como «usar llave».
+  con el TPM bloqueado o no disponible. Arreglo (0.1.4, 2026-12-30): `pam_pixmatic`
+  acepta también un espacio como «usar llave».
 - No vacía ni bloquea el campo mientras se comprueba: un doble Intro puede
   responder a la pregunta siguiente, gastar otro intento o enviar el PIN del
-  TPM a la llave. Arreglo previsto: que en polkit no se pase del PIN a la
-  llave tras un fallo.
+  TPM a la llave. Arreglo (0.1.4): en polkit no se pasa del PIN a la llave tras un
+  fallo; solo con el espacio. Los dos, probados con el TPM emulado; falta con la
+  ventana.
+
+**Ventana propia, en lugar de `hyprpolkitagent`** (el usuario, 2026-12-30): `Polkit.qml`, en
+`~/.config/quickshell/desktop` (chezmoi, §29), con el agente de polkit de Quickshell 0.3.2.
+
+- Dos pestañas, PIN del TPM y llave, con `Tab` o clic. El PIN se envía solo al sexto dígito, como al
+  arrancar (§24); el de la llave, con Intro, porque su longitud no se conoce.
+- Cambiar de pestaña es una respuesta vacía a PAM, en los dos sentidos (`pam_pixmatic` 0.1.5). Lo
+  escrito en una nunca se envía a la otra, y mientras se comprueba no se admiten teclas.
+- Solo puede haber un agente por sesión: `hyprpolkitagent` se queda instalado, sin habilitar, como
+  reserva. Si Quickshell se cae, no hay ventana; `sudo` no depende de ella.
 
 Consecuencias aceptadas:
 
@@ -1334,6 +1344,9 @@ Tras rehacer el LUKS2, la copia anterior no vale aunque el UUID sea el mismo
 (la clave maestra es otra): restaurarla haría perder los datos.
 
 ## 18. Secure Boot con claves propias (2026-12-26)
+
+**Desde el 2026-12-30, `secrets.luks` sustituye a `db.luks`** (§35): donde aquí dice `db.luks`, léase
+`secrets.luks`, en `pixmatic_autoinstall/secrets/` y sin `SHA256SUMS`.
 
 Las claves las crea y las inscribe `refind_boot`; aquí se firman la UKI del
 sistema instalado y la ISO. Una misma firma vale con Secure Boot
@@ -1571,7 +1584,7 @@ Clave `aur_packages` de `settings.jsonc`: array de *pkgbase*, vacío por defecto
 
 ## 22. Script de primer arranque (2026-12-27)
 
-Decisión del usuario, implementada; **falta probarla en una instalación**: el instalador configura lo mínimo
+Decisión del usuario, implementada y probada en una instalación (2026-12-30): el instalador configura lo mínimo
 imprescindible y el resto lo hace un script en el primer arranque, lanzado por systemd,
 visible en pantalla y antes del entorno gráfico. Si falla, se detiene: se arregla el
 instalador y se repite la instalación.
@@ -1741,7 +1754,7 @@ aplicación.
 ## 24. Pantalla de desbloqueo: TPM comprobado antes, y PIN sin Intro (2026-12-27)
 
 Decisión del usuario; completa §19 y §20. Probada por el usuario en un arranque real, sobre el
-sistema ya instalado; falta en una instalación limpia.
+sistema ya instalado, y en una instalación limpia (2026-12-30).
 
 ### Comprobación previa del TPM
 
@@ -1797,7 +1810,7 @@ que no podía funcionar.
 
 ## 25. `setup-pin` y `tpm-setup`: scripts en `lib`, enlaces en `bin` (2026-12-27)
 
-Decisión del usuario; **falta probarlo en una instalación**.
+Decisión del usuario; en uso desde la instalación del 2026-12-30.
 
 - Los dos scripts van en `/usr/local/lib/pixmatic/tpm/`, con enlaces simbólicos relativos en
   `/usr/local/bin`. Matiza §23, regla 2.3.
@@ -1811,6 +1824,9 @@ Decisión del usuario; **falta probarlo en una instalación**.
 - Necesita `tpm2-tools`, en `extra_packages`; si no está, el script lo dice y termina.
 
 ## 26. Clave de age para los secretos de chezmoi (2026-12-28)
+
+**Desde el 2026-12-30, las dos claves salen de `secrets.luks`** (§35), que no es público, y al instalar
+no hay que tocar la llave otra vez. Lo que sigue describe `chezmoi.luks`, ya sin uso.
 
 Los secretos del repo de dotfiles se cifran con `age` (chezmoi ya lo trae). La clave
 privada tiene que sobrevivir a las reinstalaciones, que formatean `$HOME`.
@@ -1861,8 +1877,8 @@ el `$HOME`.
 
 ## 27. Pantalla, tema oscuro y diálogos de archivos (2026-12-28)
 
-Decisiones del usuario, probadas en el sistema instalado (Hyprland 0.57.2, kernel 7.4);
-falta una instalación limpia. Los ficheros de `$HOME` van en chezmoi.
+Decisiones del usuario, probadas en el sistema instalado (Hyprland 0.57.2, kernel 7.4)
+y en una instalación limpia (2026-12-30). Los ficheros de `$HOME` van en chezmoi.
 
 ### Pantalla (`hyprland.lua`)
 
@@ -1986,7 +2002,7 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
 ## 30. Alacritty (2026-12-28)
 
 Decisiones del usuario, en `~/.config/alacritty/alacritty.toml` (chezmoi) y probadas en el
-sistema instalado; falta una instalación limpia.
+sistema instalado y en una instalación limpia (2026-12-30).
 
 - **Terminal elegida**: `alacritty`; `cosmic-terminal` ya no se instala.
 - **Colores**: Gruvbox oscuro clásico con el fondo `#1f1714` en lugar del suyo (`#282828`):
@@ -2030,7 +2046,7 @@ sistema instalado; falta una instalación limpia.
 
 ## 32. Audio: todo por PipeWire al conversor USB (2026-12-29)
 
-Decisiones del usuario, probadas en el sistema instalado; falta una instalación limpia.
+Decisiones del usuario, probadas en el sistema instalado y en una instalación limpia (2026-12-30).
 
 - **Cadena**: PC → conversor USB a S/PDIF (SMSL PO100 2024) → coaxial → altavoces Edifier S1000MKII,
   que llevan el DAC y el amplificador. Según su manual, solo admiten PCM a 44,1, 48, 96 y 192 kHz.
@@ -2117,3 +2133,56 @@ y la carpeta `home` del remoto `google-drive` de `rclone`: `repos` y, desde el 2
   `settings.jsonc`. Tres intentos; si falla, falla la instalación (§23).
 - **El remoto (`~/.config/rclone/rclone.conf`, con el token) tiene que venir de chezmoi**, cifrado y
   con `create_`: rclone reescribe el fichero al renovar el token, así que solo se crea si falta.
+
+## 35. Contenedor único de secretos y certificados personales (2026-12-30)
+
+Decisión del usuario. **`secrets.luks` sustituye a `db.luks` (§18) y a `chezmoi.luks` (§26)** en la
+build, el live y el instalador; falta probarlo en una build y en una instalación. Hasta entonces se
+conservan los dos antiguos y `chezmoi-key.sh`; `chezmoi.luks` sigue yendo en la ISO, sin uso.
+
+### El contenedor
+
+- **`pixmatic_autoinstall/secrets/secrets.luks`**, ignorado por Git: lleva la identidad de personas y la
+  clave de firma, y este repo es público. La copia es la de `~/repos` en Drive (§34) y otra fuera del
+  equipo. Se pierde la recuperación desde GitHub que tenía `chezmoi.luks`.
+- LUKS2 que solo abren las tres llaves FIDO2, con PIN y toque. Cabecera de 2 MiB, justa para 8 ranuras
+  (252 KiB cada una), y 16 MiB de datos: un ext4 sin diario, con un directorio por uso:
+
+  | Directorio | Contenido |
+  |---|---|
+  | `secureboot/` | `db.key`, `db.pem` y `GUID`, copiados de `db.luks` |
+  | `chezmoi/` | `key.txt` (`age`), `chezmoi.pub` y `deploy` (SSH) |
+  | `certificates/` | certificados personales, `.p12` con contraseña vacía |
+
+- **`secrets-keys.sh`** inscribe las llaves; **`secrets.sh`** lo abre en `/run/pixmatic-secrets`, lo cierra
+  y convierte los `.p12` (`add-p12`). `build.sh` se niega a empezar si está abierto.
+- **Al lado, `db.pem`**: hace falta sin abrir el contenedor. Ya no hay `SHA256SUMS`: cambiaría cada vez que se
+  abre, y la firma de la ISO comprueba `db.key` contra `db.pem`.
+- Si `refind_boot` cambia la `db`, hay que copiarla también aquí.
+- **Un toque menos al instalar**: con una llave en `pixmatic-gate` quedan abiertos el disco y
+  `secrets.luks`, y el instalador no pide nada. Al firmar la ISO y mientras el live lo tiene abierto, root
+  puede leerlo todo.
+
+### Certificados personales
+
+- **En el sistema instalado, en `/var/lib/pixmatic/certificates`** (700, de root). Los pone el instalador si los hay;
+  si no, no falla. Los snapshots de `@` también los llevan, como la clave de Secure Boot.
+- **Los nombres de fichero pueden llevar datos personales**: no se escriben en el log ni en este repo.
+- **Paquete propio `pixmatic-certs`** (2026-12-30), que se instala solo si hay certificados. La clave
+  privada no sale de root:
+  - `pixmatic-certd`: servicio de root, activado por socket. Enseña los certificados solo al usuario de
+    `auth.conf` y firma tras preguntar a polkit (`dev.pixmatic.certificates.sign`), con el PIN o una
+    llave (§17). La ventana dice qué programa y qué certificado.
+  - `pixmatic-pkcs11.so`: el módulo que cargan los navegadores. Se presenta como un token sin PIN, para
+    que no muestren su propia ventana.
+  - Firefox lo carga por su política (`/etc/firefox/policies/policies.json`); en Chromium lo registra
+    `87-certificates.sh` en el almacén NSS del usuario.
+- **Hay 30 segundos para autorizar en Chromium**, y no se puede cambiar. En Firefox, 3 minutos, por la
+  política. Si se pasa el tiempo, la autorización ya dada sirve al recargar.
+- **Una autorización vale 5 minutos para ese programa y ese certificado**: Firefox firma en cada
+  conexión, y una página de prueba con seis imágenes pedía doce autorizaciones. Las simultáneas
+  comparten la respuesta, también si se cancela. La recuerda el servicio, no polkit (`_keep`), que no
+  distinguiría el certificado.
+- **Descartado**: importarlos con `pk12util` en los almacenes NSS (`key4.db`) sin contraseña maestra, porque la
+  clave la podría leer cualquier programa del usuario; llevarlos en chezmoi, porque la clave de
+  `age` se lee desde la sesión; y `tpm2-pkcs11`, porque exige dar acceso al TPM al usuario.
