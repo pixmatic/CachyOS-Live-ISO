@@ -79,8 +79,7 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
 - [x] Utilidades del ecosistema de Hyprland, en su propio grupo (2026-12-27,
       decisiones §8).
 - [ ] Ecosistema de Hyprland: arranque (`hyprsunset`),
-      configuración (`hyprlock`) y atajos
-      (`hyprlock`, `hyprshot`).
+      configuración y atajo (`hyprlock`).
 - [x] Pantalla (4K a 120 Hz, HDR, VRR, escala), tema oscuro y diálogos de archivos
       (2026-12-28, decisiones §27). Instalación limpia: 2026-12-30.
 - [x] Ventanas: escritorio nuevo para cada una, `SUPER+TAB`, mosaico sin huecos y bordes
@@ -96,6 +95,9 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       §29). En los dotfiles. Probado en el sistema instalado (el usuario).
 - [x] Mezclador con Quickshell, sin `hyprpwcenter` (2026-12-31, decisiones §29). En los
       dotfiles. Probado en el sistema instalado (el usuario).
+- [x] Capturas con Quickshell, sin `hyprshot` (2026-12-31, decisiones §29). En los dotfiles.
+- [ ] Capturas: repetir la prueba de HDR con la versión de Hyprland que siga a la 0.57.2
+      (decisiones §29).
 - [ ] Almacén de claves (`org.freedesktop.secrets`) para VS Code, Chromium y
       `github-cli`: elegir entre `kwallet` (ya llega como dependencia) y
       `gnome-keyring`, comprobar que las aplicaciones lo detectan en Hyprland

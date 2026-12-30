@@ -545,9 +545,9 @@ añade estos repos.
   - **Grupo *Hyprland ecosystem*** (2026-12-27, decisión del usuario): segunda
     excepción a replicar Calamares, con las utilidades del ecosistema. A
     `true`: `xdg-desktop-portal-hyprland`,
-    `hyprlock`, `hyprshot` y `hyprsunset`; a `false`: `hypridle`, `hyprpicker`,
+    `hyprlock` y `hyprsunset`; a `false`: `hypridle`, `hyprpicker`,
     `hyprpm` y, desde el 2026-12-28, `hyprlauncher` y
-    `hyprpaper` (§29), y desde el 2026-12-30, `hyprpolkitagent` (§17), `hyprshutdown` y `hyprpwcenter` (§29). Por ahora solo se instalan: falta decidir su arranque, configuración y atajos (fases.md).
+    `hyprpaper` (§29), y desde el 2026-12-30, `hyprpolkitagent` (§17), `hyprshutdown` y `hyprpwcenter` (§29), y desde el 2026-12-31, `hyprshot` (§29). Por ahora solo se instalan: falta decidir su arranque, configuración y atajos (fases.md).
   - **`gaming_packages`** (2026-11-23, decisión del usuario; sustituye al
     grupo *Gaming* del mismo día, que listaba las librerías de
     `cachyos-gaming-meta`): una sola opción que reproduce el botón *Install
@@ -1977,6 +1977,26 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
     que no aparecen.
   - Probado en el sistema instalado (el usuario, 2026-12-31) y, el cambio de salida, con salidas
     falsas en un PipeWire aparte. `hyprpwcenter` ya no se instala.
+- **Capturas de pantalla** (`Screenshot.qml`, el usuario, 2026-12-31), en lugar de `hyprshot`, que
+  no tiene sonido, destello ni el nombre de la aplicación. Sin el cursor, con destello y sonido.
+  - `Impr Pant`: una región, con la pantalla congelada y su tamaño en píxeles a la vista (también
+    clic, la ventana de debajo; `Intro`, toda la pantalla). `CTRL`: toda la pantalla. `CTRL+MAYÚS`:
+    la ventana en primer plano, o toda la pantalla si el escritorio está vacío.
+  - Se guardan en `~/Imágenes/Screenshots`, en **WebP sin pérdida**, con el nombre
+    `2026-12-21 22.02.39-Aplicación.webp`. En una región o en toda la pantalla, el de la
+    aplicación que se ve; si hay varias o ninguna, «Desktop». No cuentan las que ocupan menos del 5 %.
+  - En EXIF, con `exiv2`: la fecha con su zona horaria y las aplicaciones (`ImageDescription`; si
+    hay varias, todas).
+  - Al portapapeles van en PNG: pocas aplicaciones aceptan pegar WebP.
+  - `grim` captura la pantalla y `ffmpeg` recorta y convierte (comprobado: píxeles idénticos). Una
+    4K tarda unos 0,3 s en copiarse y 1,5 s en guardarse; el aviso sale después.
+  - Con la pantalla en HDR, los colores SDR salen exactos (medido). **El contenido HDR,
+    no**: sale más claro de lo que se ve y, por encima de unos 125 nits, todo blanco (medido con mpv
+    y parches de 5 a 1000 nits). Lo convierte Hyprland 0.57.2 al entregar la imagen, sin mapeo de
+    tonos (en su código, `TODO HDR -> SDR tonemap`); con `hyprshot` sería igual. Corregido en su rama
+    principal después de esa versión (`3773b9cfc5`, `b5abd60ccb` y `705a5d89f3`): **repetir la
+    prueba con la siguiente**.
+  - Probado en el sistema instalado (el usuario, 2026-12-31). `hyprshot` ya no se instala.
 - **Menú de apagado** (`Power.qml`, `PowerMenu.qml`): apagar, reiniciar y suspender, con
   `SUPER+CTRL` en el centro o con el botón del lanzador, arriba a la izquierda. Se abre sin
   nada elegido.

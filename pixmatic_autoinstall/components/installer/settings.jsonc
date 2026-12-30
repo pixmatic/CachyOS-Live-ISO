@@ -328,8 +328,9 @@
             "hyprlock": true,
             // Acciones por inactividad (bloquear, apagar pantalla, suspender).
             "hypridle": false,
-            // Capturas de pantalla (de terceros; usa grim y slurp).
-            "hyprshot": true,
+            // Capturas de pantalla (de terceros; usa grim y slurp). No: las
+            // hace Quickshell (decisiones §29).
+            "hyprshot": false,
             // Fondo de pantalla propio.
             "hyprpaper": false,
             // Control gráfico de PipeWire. No: se usa el mezclador de Quickshell
@@ -438,6 +439,12 @@
         // Lanzador de aplicaciones en lugar del fondo de escritorio, vista de
         // escritorios, bandeja y notificaciones, decisiones §29.
         "quickshell",
+
+        // Para las capturas de pantalla de Quickshell (decisiones §29): capturar,
+        // convertir a WebP, metadatos, copiar, avisar, el sonido y la miniatura
+        // del aviso.
+        "grim", "ffmpeg", "exiv2", "wl-clipboard", "libnotify", "sound-theme-freedesktop",
+        "qt6-imageformats",
 
         // Sonidos de KDE Plasma: el de la ventana de polkit (decisiones §17).
         "ocean-sound-theme",
