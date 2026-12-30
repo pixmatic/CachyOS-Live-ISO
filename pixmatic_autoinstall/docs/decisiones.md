@@ -545,10 +545,10 @@ añade estos repos.
   - **Grupo *Hyprland ecosystem*** (2026-12-27, decisión del usuario): segunda
     excepción a replicar Calamares, con las utilidades del ecosistema. A
     `true`: `xdg-desktop-portal-hyprland`,
-    `hyprlock`, `hyprshot`, `hyprpwcenter`,
-    `hyprshutdown` y `hyprsunset`; a `false`: `hypridle`, `hyprpicker`,
+    `hyprlock`, `hyprshot`, `hyprpwcenter` y
+    `hyprsunset`; a `false`: `hypridle`, `hyprpicker`,
     `hyprpm` y, desde el 2026-12-28, `hyprlauncher` y
-    `hyprpaper` (§29), y desde el 2026-12-30, `hyprpolkitagent` (§17). Por ahora solo se instalan: falta decidir su arranque, configuración y atajos (fases.md).
+    `hyprpaper` (§29), y desde el 2026-12-30, `hyprpolkitagent` (§17) y `hyprshutdown` (§29). Por ahora solo se instalan: falta decidir su arranque, configuración y atajos (fases.md).
   - **`gaming_packages`** (2026-11-23, decisión del usuario; sustituye al
     grupo *Gaming* del mismo día, que listaba las librerías de
     `cachyos-gaming-meta`): una sola opción que reproduce el botón *Install
@@ -1971,9 +1971,19 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
   al cambiarlo o silenciarlo. También sobre juegos y vídeos; los clics la atraviesan.
 - **Menú de apagado** (`Power.qml`, `PowerMenu.qml`): apagar, reiniciar y suspender, con
   `SUPER+CTRL` en el centro o con el botón del lanzador, arriba a la izquierda. Se abre sin
-  nada elegido. Los dos primeros usan `hyprshutdown`, que cierra antes las aplicaciones y, si
-  alguna no se cierra, espera sin límite y deja cancelar o forzar. También cierra Quickshell:
-  al cancelar se vuelve a abrir. El usuario prefiere esto a dirigir el cierre desde Quickshell.
+  nada elegido.
+- **Cierre de las aplicaciones, desde Quickshell** (el usuario, 2026-12-30; antes, con
+  `hyprshutdown`, que cerraba también Quickshell y obligaba a reabrirlo al cancelar). Al apagar,
+  reiniciar o salir (`SUPER+M`), `Power.qml` pide a cada ventana que se cierre y espera sin
+  límite; `PowerWait.qml` muestra las que faltan, con «Cancelar» (también `SUPER+CTRL`) y
+  «Forzar», que las mata. Un clic lleva a la ventana, y el panel no toma el teclado, para poder
+  contestar a las que pregunten si guardar.
+  - A un programa que sigue vivo sin ventanas (p. ej. minimizado a la bandeja) se le envía
+    SIGTERM a los 2 s. Los que ya no tenían ventana al empezar los cierra systemd.
+  - Al terminar llama a `systemctl` sin salir antes de Hyprland; si falla, muestra el error.
+  - `SUPER+M` va por IPC (`qs ipc call power logout`): si Quickshell no responde, sale de
+    Hyprland sin más.
+  - Probado en el sistema instalado (el usuario, 2026-12-30). `hyprshutdown` ya no se instala.
 - **Fondo de Hyprland en negro**, sin sus imágenes: asomaban al arrancar y al apagar.
 - **Al apagar el televisor** se desconecta el HDMI y los paneles de Quickshell desaparecen sin
   volver con la pantalla. Todos toman la pantalla de `Spaces.screen`, que los crea de nuevo.

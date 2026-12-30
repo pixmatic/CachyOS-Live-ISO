@@ -92,6 +92,8 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
 - [x] Ventana de polkit propia, con `quickshell`: pestañas para el PIN y la llave (2026-12-30,
       decisiones §17), y `pam_pixmatic` 0.1.6. En los dotfiles. Probada en una
       instalación, con los navegadores y con virt-manager (el usuario, 2026-12-30).
+- [x] Apagar, reiniciar y salir desde Quickshell, sin `hyprshutdown` (2026-12-30, decisiones
+      §29). En los dotfiles. Probado en el sistema instalado (el usuario).
 - [ ] Almacén de claves (`org.freedesktop.secrets`) para VS Code, Chromium y
       `github-cli`: elegir entre `kwallet` (ya llega como dependencia) y
       `gnome-keyring`, comprobar que las aplicaciones lo detectan en Hyprland

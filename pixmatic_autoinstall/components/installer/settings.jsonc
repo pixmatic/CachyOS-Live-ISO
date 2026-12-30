@@ -334,8 +334,9 @@
             "hyprpaper": false,
             // Control gráfico de PipeWire.
             "hyprpwcenter": true,
-            // Cierre ordenado de las aplicaciones al salir.
-            "hyprshutdown": true,
+            // Cierre ordenado de las aplicaciones al salir. No: lo hace
+            // Quickshell (decisiones §29).
+            "hyprshutdown": false,
             // Filtro de luz azul.
             "hyprsunset": true,
             // Selector de color.
