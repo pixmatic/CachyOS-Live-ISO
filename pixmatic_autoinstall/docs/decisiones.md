@@ -1950,9 +1950,9 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
   OLED. Sin bandeja, las aplicaciones que se minimizan a ella quedaban invisibles. Para ir a
   una ventana se cambia antes de escritorio: Hyprland no la enfoca mientras el lanzador tiene
   el teclado.
-- **Vista de escritorios** (`SUPER+ALT`, `Overview.qml`): los que están en uso, en una línea y
-  con miniaturas en vivo. Flechas, `Tab`, número o clic. El atajo salta al pulsar `ALT`, no al
-  soltarla, para que dé igual qué tecla se suelte antes. La X (o `Supr`) cierra las ventanas de
+- **Vista de escritorios** (`SUPER+ALT`, `Overview.qml`): los que están en uso, con miniaturas en vivo
+  de tamaño fijo, en filas centradas de cinco. El título del seleccionado, en negrita. Flechas, `Tab`, número o clic. El atajo salta al pulsar `ALT`, no al
+  soltarla, para que dé igual qué tecla se suelte antes. La X (solo con el cursor encima) o `Supr` cierran las ventanas de
   un escritorio, sin confirmar, y arrastrando se reordenan.
 - **`Spaces.qml`**: Quickshell 0.3.2 no atiende `changeworkspaceid`, y su lista de escritorios
   queda mal al renumerar. Los escritorios se deducen de los datos de cada ventana.
