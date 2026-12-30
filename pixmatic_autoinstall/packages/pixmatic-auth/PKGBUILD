@@ -2,7 +2,7 @@
 # o una llave FIDO2 (docs/decisiones.md §17). Instalarlo no cambia el PAM del
 # sistema: eso lo hace el instalador.
 pkgname=pixmatic-auth
-pkgver=0.1.3
+pkgver=0.1.6
 pkgrel=1
 pkgdesc='PAM module and service to authenticate with the TPM2 PIN or FIDO2 keys of the LUKS2 header'
 arch=(x86_64)

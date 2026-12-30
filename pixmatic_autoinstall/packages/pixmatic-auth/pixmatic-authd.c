@@ -52,7 +52,7 @@ static struct {
     .luks_name = "root",
     .state_dir = "/run/pixmatic-auth",
     .tcti = "device:/dev/tpmrm0",
-    .max_failures = {5, 3},
+    .max_failures = {0, 3}, /* 0: sin límite propio */
     .lock_seconds = 600,
 };
 
@@ -91,7 +91,8 @@ static bool read_config(const char *path) {
             if (!strcmp(line, "user"))
                 ok = set_str(cfg.user, sizeof cfg.user, value);
             else if (!strcmp(line, "tpm2_max_failures"))
-                ok = set_uint(&cfg.max_failures[PIXMATIC_TPM2], value);
+                ok = !strcmp(value, "0") ? (cfg.max_failures[PIXMATIC_TPM2] = 0, true)
+                                          : set_uint(&cfg.max_failures[PIXMATIC_TPM2], value);
             else if (!strcmp(line, "fido2_max_failures"))
                 ok = set_uint(&cfg.max_failures[PIXMATIC_FIDO2], value);
             else if (!strcmp(line, "lock_seconds"))
@@ -157,7 +158,7 @@ static enum pixmatic_status state_reserve(enum pixmatic_method method) {
         before = (struct state){0};
 
     unsigned max = cfg.max_failures[method];
-    if (before.failures >= max) {
+    if (max && before.failures >= max) {
         if (now() - before.last < cfg.lock_seconds)
             return PIXMATIC_LOCKED;
         before.failures = max - 1; /* tras la espera, un solo intento */
@@ -221,10 +222,10 @@ static bool tpm_property(ESYS_CONTEXT *esys, uint32_t property, uint32_t *value)
     return ok;
 }
 
-/* Los fallos del PIN cuentan para el bloqueo del TPM, que comparte el
- * desbloqueo del disco al arrancar, y acertar no los borra. Se deja de
- * probar a la mitad del límite, para que siempre queden para el arranque. */
-static enum pixmatic_status tpm_lockout_margin(void) {
+/* Los fallos del PIN cuentan para el bloqueo global del TPM, compartido con el
+ * arranque, y acertar no los borra. Se prueba hasta que se bloquee, sin reservar
+ * intentos para el arranque (decisión del usuario): entonces, solo la llave. */
+static enum pixmatic_status tpm_lockout(void) {
     TSS2_TCTI_CONTEXT *tcti = NULL;
     ESYS_CONTEXT *esys = NULL;
     uint32_t failures = 0, max = 0;
@@ -234,7 +235,7 @@ static enum pixmatic_status tpm_lockout_margin(void) {
         && Esys_Initialize(&esys, tcti, NULL) == TSS2_RC_SUCCESS
         && tpm_property(esys, TPM2_PT_LOCKOUT_COUNTER, &failures)
         && tpm_property(esys, TPM2_PT_MAX_AUTH_FAIL, &max)) {
-        status = failures < (max + 1) / 2 ? PIXMATIC_OK : PIXMATIC_LOCKED;
+        status = failures < max ? PIXMATIC_OK : PIXMATIC_LOCKED;
         if (status == PIXMATIC_LOCKED)
             log_warn("tpm2: %u of %u failures in the TPM lockout counter, not trying", failures, max);
     } else
@@ -393,7 +394,7 @@ static enum pixmatic_status handle(struct pixmatic_request *req, ssize_t len) {
             log_warn("%s: too many failures, not trying", method_name[method]);
         return status;
     }
-    if (method == PIXMATIC_TPM2 && (status = tpm_lockout_margin()) != PIXMATIC_OK) {
+    if (method == PIXMATIC_TPM2 && (status = tpm_lockout()) != PIXMATIC_OK) {
         state_refund();
         return status;
     }

@@ -74,6 +74,7 @@ pam_service() {  # <nombre> <argumentos del módulo>
         "${PWD}" "${work}" "$2" > "${work}/pam/$1"
 }
 pam_service both ""
+pam_service polkit-1 ""
 pam_service tpm "methods=tpm2 tries=1"
 pam_service key "methods=fido2"
 pam_service bad "methods=tpm"
@@ -100,6 +101,14 @@ check "PIN malo"                              FAIL tpm  '1111\n' "PIN incorrecto
 reset
 check "Intro en blanco pasa a la llave"       FAIL both '\n\n' "PIN de la llave"
 [[ $(counter) == 0 ]] && echo "ok    Intro en blanco no gasta intentos" || { echo "FAIL  contador $(counter)"; failed=1; }
+check "un espacio pasa a la llave"            FAIL both ' \n\n' "PIN de la llave"
+[[ $(counter) == 0 ]] && echo "ok    un espacio no gasta intentos" || { echo "FAIL  contador $(counter)"; failed=1; }
+check "polkit: un espacio pasa a la llave"    FAIL polkit-1 ' \n1234\n' "PIN de la llave"
+check "polkit: PIN correcto"                  OK   polkit-1 '2468\n' "espacio e Intro"
+check "polkit: ida y vuelta entre PIN y llave" OK polkit-1 '\n\n\n\n2468\n'
+check "polkit: PIN malo tres veces"           FAIL polkit-1 '1111\n1111\n1111\n1111\n' "PIN incorrecto"
+[[ ${out_last} != *"PIN de la llave"* ]] && echo "ok    polkit: tras fallar no pide la llave" || { echo "FAIL  pide la llave"; failed=1; }
+reset
 check "sin llave conectada o inscrita"        FAIL both '\n1234\n' "Llave no disponible"
 echo 2 > "${TEST_KEYS}"
 check "dos llaves: termina"                   FAIL both '\n1234\n' "varias llaves"
@@ -111,12 +120,13 @@ check "argumento desconocido"                 FAIL bad  '2468\n'
 check "PIN larguísimo"                        FAIL tpm  "$(printf '1%.0s' {1..300})\n"
 
 reset
+config pin.img tpm2_max_failures=5
 for _ in {1..5}; do check "fallo" FAIL tpm '1111\n' "incorrecto"; done
 check "bloqueado: ni el PIN bueno"            FAIL tpm  '2468\n' "bloqueado"
 [[ $(counter) == 5 ]] && echo "ok    bloqueado no llega al TPM" || { echo "FAIL  contador $(counter)"; failed=1; }
-config pin.img lock_seconds=1; sleep 2
+config pin.img tpm2_max_failures=5 lock_seconds=1; sleep 2
 check "tras la espera, el PIN bueno entra"    OK   tpm  '2468\n'
-config pin.img
+config pin.img tpm2_max_failures=5
 
 reset
 clients=()
@@ -130,9 +140,12 @@ wait "${clients[@]}" || :
 
 reset
 tpm dictionarylockout --setup-parameters --max-tries=6 --recovery-time=600 --lockout-recovery-time=600
-for _ in 1 2 3; do check "fallo (límite 6 del TPM)" FAIL tpm '1111\n' "incorrecto"; done
-check "a la mitad del límite del TPM, para"   FAIL tpm  '2468\n' "bloqueado"
-[[ $(counter) == 3 ]] && echo "ok    quedan intentos para el arranque" || { echo "FAIL  contador $(counter)"; failed=1; }
+config pin.img tpm2_max_failures=0
+for _ in {1..5}; do check "fallo (límite 6 del TPM)" FAIL tpm '1111\n' "incorrecto"; done
+check "con 5 fallos, el PIN bueno entra"      OK   tpm  '2468\n'
+check "sexto fallo"                           FAIL tpm  '1111\n' "incorrecto"
+check "TPM bloqueado: ni el PIN bueno"        FAIL tpm  '2468\n' "bloqueado"
+[[ $(counter) == 6 ]] && echo "ok    ningún límite antes que el del TPM" || { echo "FAIL  contador $(counter)"; failed=1; }
 
 reset
 config nopin.img

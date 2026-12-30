@@ -8,7 +8,14 @@
  *
  * Son dos preguntas: el PIN del TPM nunca se envía a una llave, porque
  * gastaría sus intentos. El resultado de cada intento va en el texto de la
- * pregunta siguiente: hyprlock no muestra los mensajes informativos. */
+ * pregunta siguiente: hyprlock no muestra los mensajes informativos.
+ *
+ * Con polkit, dos diferencias, por hyprpolkitagent: no envía respuestas vacías,
+ * así que a la llave se pasa con un espacio (vale en todos los servicios); y un
+ * doble Intro contesta a la pregunta siguiente, así que tras un fallo del PIN
+ * no se pasa a la llave: el PIN del TPM podría acabar en ella. Además, una
+ * respuesta vacía a la pregunta de la llave vuelve a la del TPM: son las
+ * pestañas de nuestra ventana (Polkit.qml). */
 #define _GNU_SOURCE
 #include <pwd.h>
 #include <security/pam_ext.h>
@@ -89,7 +96,7 @@ static enum pixmatic_status ask_service(pam_handle_t *pamh, const struct options
     return status;
 }
 
-/* Pregunta y comprueba. *empty: Intro en blanco, no se ha probado nada. */
+/* Pregunta y comprueba. *empty: Intro en blanco o un espacio, no se ha probado nada. */
 static int try_pin(pam_handle_t *pamh, const struct options *o, enum pixmatic_method method, uid_t uid,
                    const char *notice, const char *prompt, bool *empty, enum pixmatic_status *status) {
     char *pin = NULL;
@@ -98,7 +105,7 @@ static int try_pin(pam_handle_t *pamh, const struct options *o, enum pixmatic_me
         free(pin);
         return r != PAM_SUCCESS ? r : PAM_CONV_ERR;
     }
-    *empty = !pin[0];
+    *empty = !pin[0] || !strcmp(pin, " ");
     if (!*empty)
         *status = ask_service(pamh, o, method, uid, pin);
     explicit_bzero(pin, strlen(pin));
@@ -131,14 +138,24 @@ int pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc, const char **ar
     if (ask_tpm && o.method[PIXMATIC_FIDO2])
         ask_tpm = ask_service(pamh, &o, PIXMATIC_TPM2, uid, "") != PIXMATIC_NOT_ENROLLED;
 
+    const void *service = NULL;
+    bool polkit = pam_get_item(pamh, PAM_SERVICE, &service) == PAM_SUCCESS && service
+        && !strcmp(service, "polkit-1");
+
+    int i = 0;
+again:
     if (ask_tpm) {
-        const char *prompt = o.method[PIXMATIC_FIDO2] ? "PIN del TPM (Intro: usar llave): " : "PIN del TPM: ";
-        for (int i = 0; i < o.tries; i++) {
+        const char *prompt = !o.method[PIXMATIC_FIDO2] ? "PIN del TPM: "
+                             : polkit                  ? "PIN del TPM (espacio e Intro: usar llave): "
+                                                       : "PIN del TPM (Intro: usar llave): ";
+        bool use_key = false;
+        for (; i < o.tries; i++) {
             r = try_pin(pamh, &o, PIXMATIC_TPM2, uid, notice, prompt, &empty, &status);
             if (r != PAM_SUCCESS)
                 return r;
             if (empty) {
                 notice = "";
+                use_key = true;
                 break;
             }
             if (status == PIXMATIC_OK)
@@ -150,6 +167,10 @@ int pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc, const char **ar
                                                  : "TPM no disponible. ";
             if (status != PIXMATIC_BAD)
                 break;
+        }
+        if (polkit && !use_key) {
+            pam_error(pamh, "%s", notice);
+            return PAM_AUTH_ERR;
         }
     }
     /* Con varias llaves, terminar sin llegar a pedir el PIN. Solo si antes se
@@ -167,6 +188,10 @@ int pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc, const char **ar
             return r;
         if (!empty && status == PIXMATIC_OK)
             return PAM_SUCCESS;
+        if (empty && polkit && ask_tpm) {
+            notice = "";
+            goto again;
+        }
         notice = empty                             ? ""
                  : status == PIXMATIC_BAD          ? "PIN de la llave incorrecto."
                  : status == PIXMATIC_LOCKED       ? "Llave bloqueada por fallos."
