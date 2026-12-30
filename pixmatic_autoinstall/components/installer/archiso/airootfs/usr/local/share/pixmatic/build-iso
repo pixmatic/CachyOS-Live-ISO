@@ -1,0 +1,22 @@
+#!/bin/bash
+#
+# Construye la ISO del instalador y la vuelca en su partición interna, tras
+# pedir confirmación (decisiones §36). Atajo de build.sh -P cli -d.
+
+set -euo pipefail
+
+build="${HOME}/repos/CachyOS-Live-ISO/pixmatic_autoinstall/build.sh"
+
+die() { echo "build-iso: $*" >&2; exit 1; }
+
+(( $# == 0 )) || die "no admite opciones; para otras builds, usa ${build}"
+(( EUID != 0 )) || die "ejecútalo sin sudo: lo pide cuando hace falta"
+[[ -x ${build} ]] || die "no existe ${build}"
+
+echo "Se va a construir la ISO, firmarla con una llave FIDO2 y volcarla en la"
+echo "partición interna del instalador. Se sustituyen el instalador que haya en ella"
+echo "y la ISO anterior."
+read -rp "¿Continuar? [s/N] " answer || answer=""
+[[ ${answer} == [sS] ]] || { echo "Cancelado"; exit 1; }
+
+exec "${build}" -P cli -d

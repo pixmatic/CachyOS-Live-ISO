@@ -97,6 +97,7 @@ setup_pin="/usr/local/share/pixmatic/setup-pin"
 tpm_setup="/usr/local/share/pixmatic/tpm-setup"
 # Copia de ~/repos y ~/.claude en Google Drive, a mano (decisiones §34)
 sync_home="/usr/local/share/pixmatic/sync-home"
+build_iso="/usr/local/share/pixmatic/build-iso"
 # Configuración del primer arranque (decisiones §22): unidad, script y módulos
 firstboot="/usr/local/share/pixmatic/firstboot"
 # Claves de chezmoi (decisiones §26) y certificados (§35), de secrets.luks:
@@ -293,6 +294,7 @@ aur_install() {  # <pkgbase>
 [[ -r ${setup_pin} ]] || die "missing ${setup_pin}"
 [[ -r ${tpm_setup} ]] || die "missing ${tpm_setup}"
 [[ -r ${sync_home} ]] || die "missing ${sync_home}"
+[[ -r ${build_iso} ]] || die "missing ${build_iso}"
 [[ -r ${firstboot}/firstboot && -r ${firstboot}/pixmatic-firstboot.service ]] || die "missing ${firstboot}"
 [[ -r ${pixmatic_sb_dir}/secrets.luks && -r ${pixmatic_sb_dir}/db.pem ]] \
     || die "missing the secrets in ${pixmatic_sb_dir}"
@@ -521,6 +523,9 @@ mkdir -p "${mnt}/usr/local/bin"
 ln -sf -t "${mnt}/usr/local/bin" ../lib/pixmatic/tpm/{setup-pin,tpm-setup}
 install -Dm755 "${sync_home}" "${mnt}/usr/local/lib/pixmatic/sync-home"
 ln -sf -t "${mnt}/usr/local/bin" ../lib/pixmatic/sync-home
+# Construir y volcar la ISO desde el repo (decisiones §36)
+install -Dm755 "${build_iso}" "${mnt}/usr/local/lib/pixmatic/build-iso"
+ln -sf -t "${mnt}/usr/local/bin" ../lib/pixmatic/build-iso
 # Con esta marca, el initramfs del pacstrap sirve para el primer arranque: deja
 # la clave del disco en el llavero del kernel, para que setup-pin no vuelva a
 # pedir la llave (decisiones §22)
