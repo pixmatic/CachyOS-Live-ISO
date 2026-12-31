@@ -1,0 +1,6 @@
+#%PAM-1.0
+# Bloqueo de pantalla (Lock.qml, decisiones §37): el PIN del TPM o una llave
+auth       include      system-auth
+account    include      system-auth
+password   required     pam_deny.so
+session    required     pam_deny.so

@@ -75,6 +75,7 @@ pam_service() {  # <nombre> <argumentos del módulo>
 }
 pam_service both ""
 pam_service polkit-1 ""
+pam_service pixmatic-lock ""
 pam_service tpm "methods=tpm2 tries=1"
 pam_service key "methods=fido2"
 pam_service bad "methods=tpm"
@@ -107,6 +108,7 @@ check "polkit: ida y vuelta entre PIN y llave" OK polkit-1 '\n\n\n\n2468\n'
 check "polkit: PIN malo tres veces"           FAIL polkit-1 '1111\n1111\n1111\n1111\n' "PIN incorrecto"
 [[ ${out_last} != *"PIN de la llave"* ]] && echo "ok    polkit: tras fallar no pide la llave" || { echo "FAIL  pide la llave"; failed=1; }
 reset
+check "bloqueo: ida y vuelta entre PIN y llave" OK pixmatic-lock '\n\n\n\n2468\n'
 check "sin llave conectada o inscrita"        FAIL both '\n1234\n' "Llave no disponible"
 echo 2 > "${TEST_KEYS}"
 check "dos llaves: termina"                   FAIL both '\n1234\n' "varias llaves"

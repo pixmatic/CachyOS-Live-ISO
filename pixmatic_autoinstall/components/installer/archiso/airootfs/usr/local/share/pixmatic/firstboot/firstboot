@@ -122,11 +122,12 @@ step "Automatic login"
 # Inicio de sesión directo, sin display manager ni greeter (desviación,
 # decisiones §7): getty@tty1 entra solo con el usuario y, con Hyprland, el login
 # de fish lo lanza (módulo hyprland). La autenticación es el desbloqueo del
-# LUKS2 al arrancar. Va lo último: sin esto no hay entorno gráfico.
+# LUKS2 al arrancar, así que solo entra solo una vez por arranque (decisiones
+# §37). Va lo último: sin esto no hay entorno gráfico.
 install -Dm644 /dev/stdin "${autologin}" <<EOF
 [Service]
 ExecStart=
-ExecStart=-/usr/bin/agetty --noreset --noclear --autologin ${username} - \${TERM}
+ExecStart=-/usr/local/lib/pixmatic/session/tty1 ${username}
 EOF
 systemd-analyze verify getty@tty1.service
 record "pixmatic: automatic login"

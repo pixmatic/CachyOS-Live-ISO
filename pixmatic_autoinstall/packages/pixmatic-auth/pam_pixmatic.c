@@ -10,8 +10,9 @@
  * gastaría sus intentos. El resultado de cada intento va en el texto de la
  * pregunta siguiente: hyprlock no muestra los mensajes informativos.
  *
- * Con polkit, dos diferencias, por nuestra ventana (Polkit.qml), que tiene una
- * pestaña para cada PIN: una respuesta vacía pasa de una pregunta a la otra en los
+ * Con polkit y con el bloqueo de pantalla, dos diferencias, por nuestras
+ * ventanas (Polkit.qml y Lock.qml, con PinPrompt.qml), que tienen una pestaña
+ * para cada PIN: una respuesta vacía pasa de una pregunta a la otra en los
  * dos sentidos, y tras un fallo del PIN no se pasa a la llave, para que el del TPM
  * no acabe en ella. */
 #define _GNU_SOURCE
@@ -137,8 +138,8 @@ int pam_sm_authenticate(pam_handle_t *pamh, int flags, int argc, const char **ar
         ask_tpm = ask_service(pamh, &o, PIXMATIC_TPM2, uid, "") != PIXMATIC_NOT_ENROLLED;
 
     const void *service = NULL;
-    bool polkit = pam_get_item(pamh, PAM_SERVICE, &service) == PAM_SUCCESS && service
-        && !strcmp(service, "polkit-1");
+    bool tabs = pam_get_item(pamh, PAM_SERVICE, &service) == PAM_SUCCESS && service
+        && (!strcmp(service, "polkit-1") || !strcmp(service, "pixmatic-lock"));
 
     int i = 0;
 again:
@@ -164,7 +165,7 @@ again:
             if (status != PIXMATIC_BAD)
                 break;
         }
-        if (polkit && !use_key) {
+        if (tabs && !use_key) {
             pam_error(pamh, "%s", notice);
             return PAM_AUTH_ERR;
         }
@@ -184,7 +185,7 @@ again:
             return r;
         if (!empty && status == PIXMATIC_OK)
             return PAM_SUCCESS;
-        if (empty && polkit && ask_tpm) {
+        if (empty && tabs && ask_tpm) {
             notice = "";
             goto again;
         }

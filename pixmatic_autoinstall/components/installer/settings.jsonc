@@ -324,8 +324,8 @@
             // Ventana de autenticación de polkit. No: se usa la de Quickshell
             // (decisiones §17).
             "hyprpolkitagent": false,
-            // Bloqueo de pantalla.
-            "hyprlock": true,
+            // Bloqueo de pantalla. No: lo hace Quickshell (decisiones §37).
+            "hyprlock": false,
             // Acciones por inactividad (bloquear, apagar pantalla, suspender).
             "hypridle": false,
             // Capturas de pantalla (de terceros; usa grim y slurp). No: las

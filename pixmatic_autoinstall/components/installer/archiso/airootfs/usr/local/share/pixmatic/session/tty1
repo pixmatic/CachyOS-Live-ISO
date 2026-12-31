@@ -1,0 +1,15 @@
+#!/bin/bash
+#
+# getty de tty1 (decisiones §37): entra solo una vez por arranque, porque
+# entonces el PIN o la llave se acaban de poner para abrir el disco. Si esa
+# sesión se cierra, por SUPER+M o por un fallo, vuelve a pedirlos.
+#
+# Uso: tty1 <usuario>. La marca es de root y /run se vacía al apagar.
+
+mark="/run/pixmatic-autologin"
+
+if [[ ! -e ${mark} ]] && : > "${mark}"; then
+    exec /usr/bin/agetty --noreset --noclear --autologin "$1" - "${TERM}"
+fi
+# Sin preguntar el usuario
+exec /usr/bin/agetty --noreset --noclear --skip-login --login-options "$1" - "${TERM}"

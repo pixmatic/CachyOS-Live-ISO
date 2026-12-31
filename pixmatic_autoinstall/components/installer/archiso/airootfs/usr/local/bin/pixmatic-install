@@ -98,6 +98,8 @@ tpm_setup="/usr/local/share/pixmatic/tpm-setup"
 # Copia de ~/repos y ~/.claude en Google Drive, a mano (decisiones §34)
 sync_home="/usr/local/share/pixmatic/sync-home"
 build_iso="/usr/local/share/pixmatic/build-iso"
+# Inicio de sesión en tty1 y lanzador de Hyprland (decisiones §37)
+session="/usr/local/share/pixmatic/session"
 # Configuración del primer arranque (decisiones §22): unidad, script y módulos
 firstboot="/usr/local/share/pixmatic/firstboot"
 # Claves de chezmoi (decisiones §26) y certificados (§35), de secrets.luks:
@@ -295,6 +297,7 @@ aur_install() {  # <pkgbase>
 [[ -r ${tpm_setup} ]] || die "missing ${tpm_setup}"
 [[ -r ${sync_home} ]] || die "missing ${sync_home}"
 [[ -r ${build_iso} ]] || die "missing ${build_iso}"
+[[ -r ${session}/tty1 && -r ${session}/hyprland ]] || die "missing ${session}"
 [[ -r ${firstboot}/firstboot && -r ${firstboot}/pixmatic-firstboot.service ]] || die "missing ${firstboot}"
 [[ -r ${pixmatic_sb_dir}/secrets.luks && -r ${pixmatic_sb_dir}/db.pem ]] \
     || die "missing the secrets in ${pixmatic_sb_dir}"
@@ -526,6 +529,8 @@ ln -sf -t "${mnt}/usr/local/bin" ../lib/pixmatic/sync-home
 # Construir y volcar la ISO desde el repo (decisiones §36)
 install -Dm755 "${build_iso}" "${mnt}/usr/local/lib/pixmatic/build-iso"
 ln -sf -t "${mnt}/usr/local/bin" ../lib/pixmatic/build-iso
+# Los activa el primer arranque (decisiones §37)
+install -Dm755 -t "${mnt}/usr/local/lib/pixmatic/session" "${session}"/{tty1,hyprland}
 # Con esta marca, el initramfs del pacstrap sirve para el primer arranque: deja
 # la clave del disco en el llavero del kernel, para que setup-pin no vuelva a
 # pedir la llave (decisiones §22)

@@ -1,0 +1,15 @@
+#!/bin/bash
+#
+# Hyprland, lanzado por start-hyprland (decisiones §37). Si Hyprland se cae
+# estando bloqueado, start-hyprland lo relanza bloqueado y en modo seguro, que
+# no carga hyprland.lua: no habría pantalla de desbloqueo. En ese caso se quita
+# el modo seguro. Si se cae sin bloquear, no cambia nada.
+
+args=("$@")
+if [[ " $* " == *" --locked "* ]]; then
+    args=()
+    for arg in "$@"; do
+        [[ ${arg} == --safe-mode ]] || args+=("${arg}")
+    done
+fi
+exec /usr/bin/Hyprland "${args[@]}"

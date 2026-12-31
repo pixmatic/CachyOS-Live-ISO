@@ -332,8 +332,9 @@ añade estos repos.
     instala `hyprland`,
     `~/.config/fish/conf.d/pixmatic-hyprland.fish`: en un login de fish en
     `/dev/tty1` sin `WAYLAND_DISPLAY`, lanza `start-hyprland` (el `Exec=` de
-    `hyprland.desktop`; la sesión de `uwsm` no sirve sin `uwsm`). Sin
-    `exec`: al salir de Hyprland queda la consola en tty1. Ningún
+    `hyprland.desktop`; la sesión de `uwsm` no sirve sin `uwsm`). Desde el
+    2026-12-31, solo entra solo una vez por arranque, y al salir de Hyprland
+    se cierra la sesión (§37). Ningún
     `display-manager.service`; `default.target` sigue siendo
     `graphical.target`.
   - Sin autenticación hasta la Fase 5: con la raíz LUKS2 de contraseña
@@ -545,9 +546,9 @@ añade estos repos.
   - **Grupo *Hyprland ecosystem*** (2026-12-27, decisión del usuario): segunda
     excepción a replicar Calamares, con las utilidades del ecosistema. A
     `true`: `xdg-desktop-portal-hyprland`,
-    `hyprlock` y `hyprsunset`; a `false`: `hypridle`, `hyprpicker`,
+    `hyprsunset`; a `false`: `hypridle`, `hyprpicker`,
     `hyprpm` y, desde el 2026-12-28, `hyprlauncher` y
-    `hyprpaper` (§29), y desde el 2026-12-30, `hyprpolkitagent` (§17), `hyprshutdown` y `hyprpwcenter` (§29), y desde el 2026-12-31, `hyprshot` (§29). Por ahora solo se instalan: falta decidir su arranque, configuración y atajos (fases.md).
+    `hyprpaper` (§29), y desde el 2026-12-30, `hyprpolkitagent` (§17), `hyprshutdown` y `hyprpwcenter` (§29), y desde el 2026-12-31, `hyprshot` (§29) y `hyprlock` (§37). Por ahora solo se instalan: falta decidir su arranque, configuración y atajos (fases.md).
   - **`gaming_packages`** (2026-11-23, decisión del usuario; sustituye al
     grupo *Gaming* del mismo día, que listaba las librerías de
     `cachyos-gaming-meta`): una sola opción que reproduce el botón *Install
@@ -2246,3 +2247,38 @@ trabajar dentro del contenedor. Uso y detalle en [build.md](build.md#contenedor-
   del contenedor, pero amplían la parte del kernel a su alcance.
 - **Límite aceptado**: el anfitrión firma la UKI que le da el contenedor. Un paquete malicioso podría acabar
   en una ISO firmada, igual que antes.
+
+## 37. Bloqueo de pantalla (2026-12-31)
+
+Decisión del usuario: con Quickshell, en lugar de `hyprlock`, para reutilizar la ventana del PIN de
+polkit (§17). Protege de quien pasa por delante; con el equipo apagado, protege el cifrado del disco.
+
+- **`Lock.qml`**, en `~/.config/quickshell/desktop` (chezmoi), pero en un proceso aparte (`qs -p`), que
+  `hyprland.lua` relanza si se cae. Usa el protocolo de bloqueo de Wayland: Hyprland tapa la sesión y no le
+  envía teclas, tampoco si el bloqueo se cae.
+- **Cuándo**: `SUPER+L`, «Bloquear» en el menú de apagado, al suspender (retiene la suspensión hasta estar
+  bloqueado) y tras `lockSeconds` sin actividad, al principio del fichero. Desactivado por ahora
+  (`0`, el usuario).
+- **`PinPrompt.qml`**, compartido con `Polkit.qml`: pestañas para el PIN y la llave. La tecla que quita el
+  salvapantallas no se escribe: con el envío al sexto dígito gastaría un intento del TPM.
+- **Servicio de PAM propio**, `pixmatic-lock` (`pixmatic-auth` 0.1.8), con el mismo trato que polkit para cambiar
+  de pestaña. Si falta, no se bloquea y avisa: no se podría desbloquear.
+- **Al suspender** (el usuario), la pantalla se apaga en 250 ms sobre el escritorio y se bloquea en negro; el
+  PIN sale al reanudar.
+- **Sin señal al reanudar, una vez de cinco** (2026-12-31): la TV no la recuperó ni apagándola. El sistema
+  había vuelto y `amdgpu` no registró ningún error. Sin causa clara: el enlace FRL a 40 Gbps (cable sin
+  certificar o driver) es lo más probable. Repetir con el cable certificado.
+- **No se apaga solo** (el usuario): de cuidar la OLED se ocupa el salvapantallas.
+- **Salvapantallas** (waysaver, sin instalar aún): bloqueado se ve una copia en vivo de la ventana de su tema, y
+  al volver, negro y el PIN, nunca el escritorio. Sus tiempos son independientes. Se detecta por su capa
+  (`waysaver`), sin cambiar nada en él. El tema `blur` seguiría mostrando el escritorio desenfocado.
+- **Inicio de sesión automático, una vez por arranque** (el usuario): se entra sin PIN porque se acaba de poner
+  para abrir el disco. Después, tty1 lo pide: `session/tty1` deja una marca de root en `/run`. Sirve también para
+  `SUPER+M`, que antes dejaba una consola abierta. Descartado guardar una clave en memoria: la marca no
+  es un secreto.
+- **Si Hyprland se cae bloqueado**, `start-hyprland` lo relanza bloqueado, pero en modo seguro, sin
+  `hyprland.lua` ni pantalla del PIN. `session/hyprland` quita el modo seguro en ese caso.
+- **Probado** en un Hyprland anidado, con un servicio de PIN y un salvapantallas simulados: PIN y llave, caídas de
+  ambos, pantalla que se desconecta e inactividad. `test.sh` de `pixmatic-auth`, bien. En el
+  sistema instalado (el usuario, 2026-12-31): PIN, llave, suspensión y la ventana de polkit. **Falta** el
+  inicio de sesión de tty1 y la caída de Hyprland, en una instalación. `hyprlock` ya no se instala.
