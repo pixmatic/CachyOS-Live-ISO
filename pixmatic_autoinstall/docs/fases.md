@@ -122,7 +122,7 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
 - [ ] Ollama: activar o no su servicio, contexto (`OLLAMA_CONTEXT_LENGTH`) y
       subvolumen propio para `/var/lib/ollama` (está en `@`: los modelos
       entrarían en los snapshots).
-- [ ] Elegir gestor de archivos: Dolphin o COSMIC Files (el usuario).
+- [x] Elegir gestor de archivos: Dolphin (2026-12-31; fuera COSMIC Files).
 - [x] `aur_packages` en una instalación (2026-12-30): `keyguard-bin` y `lmstudio-bin`.
 - [ ] Gestor de contraseñas (el usuario, 2026-12-30; Keyguard, descartado, decisiones §21): probar la
       extensión de Bitwarden en Chromium, con las llaves como passkey.

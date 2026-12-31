@@ -427,9 +427,8 @@
         // Navegadores (firefox va en su grupo).
         "chromium",
 
-        // Gestor de archivos, a prueba frente a dolphin (en su grupo), y
-        // compresor integrado en dolphin (RAR, con unrar, en su grupo).
-        "cosmic-files", "ark",
+        // Compresor integrado en dolphin (RAR, con unrar; los dos, en sus grupos).
+        "ark",
 
         // Tema oscuro y diálogos de abrir y guardar (decisiones §27): el portal
         // de GTK comunica la preferencia, breeze trae los colores oscuros de KDE

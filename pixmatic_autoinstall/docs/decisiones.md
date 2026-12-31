@@ -512,10 +512,12 @@ añade estos repos.
     `firefox-i18n-es-es`, `dolphin`, `git`, `openssh` (activa `sshd`, solo
     con claves: §17), `unzip`, `rsync`, `btop`, `ripgrep` y `micro` (ya llegaba con
     `cachyos-micro-settings`; ahora, explícito); en
-    `extra_packages`, por no estar en Calamares, `chromium`, `cosmic-files`
-    (a prueba, para elegir entre él y `dolphin`), `github-cli` e `insync`
+    `extra_packages`, por no estar en Calamares, `chromium`, `github-cli` e `insync`
     (solo está en `[chaotic-aur]`, §6); desde el 2026-12-29, también
-    `rclone`. Reproductores de vídeo, a prueba:
+    `rclone`. Gestor de archivos: solo `dolphin`; `cosmic-files`, que estaba
+    a prueba, se quitó el 2026-12-31 (con él se va `gvfs`, que solo traía él).
+    Los diálogos de COSMIC (§27) no lo necesitan: el portal lleva su código
+    dentro. Reproductores de vídeo, a prueba:
     `mpv` con la interfaz `mpv-uosc`, y `mpc-qt`, que usa mpv por debajo
     (estos dos, de `[chaotic-aur]`). Visor de imágenes, a prueba:
     `qimgv-git` (de `[chaotic-aur]`) con `kimageformats` (más formatos en Qt
