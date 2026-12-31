@@ -2341,3 +2341,37 @@ sección del salvapantallas no tiene efecto hasta instalar waysaver.
   de carpetas.
 - **`~/.config/menus/applications.menu`** (chezmoi), con todas las aplicaciones: sin él, «Otra aplicación…» de Dolphin
   sale vacío, porque ese menú lo trae Plasma.
+
+## 40. Chromium (2026-12-31)
+
+Decisiones del usuario.
+
+- **Políticas del sistema**, en `/etc/chromium/policies/managed/pixmatic.json`, que escribe el módulo
+  `70-chromium.sh` del primer arranque (§23). Obligatorias por defecto; `chrome://policy` muestra las aplicadas.
+- **Extensiones**: Bitwarden, uBlock Origin Lite, Checker Plus for Gmail, Cesturefy, Dark Reader, Tampermonkey y los
+  Speeder de HBO Max, Prime Video y Disney+. Con `normal_installed`: se instalan solas y se pueden desactivar.
+  Descartado `force_installed`, que no deja. Fijadas en la barra (`default_pinned`): Bitwarden, uBlock Origin Lite,
+  Checker Plus y Dark Reader.
+- **Pestañas verticales y ocultas**, que se expanden al pasar el ratón. Sin `chrome://flags`: ya es un ajuste normal, y
+  expandirse viene activado. No hay política conocida, así que va en `/usr/lib/chromium/initial_preferences`, fuera de `/etc`
+  porque Chromium solo lo lee junto al binario. Solo vale para perfiles nuevos; `--headless` lo ignora.
+- **Más políticas**: Google como buscador, fijado (así no lo pregunta en el primer inicio); restaurar las pestañas al
+  abrir; botón de página de inicio; preguntar dónde guardar cada descarga; nada en segundo plano al cerrar; sin DNS
+  seguro; sin gestor de contraseñas (Bitwarden) ni aviso de contraseñas inseguras.
+- **Notificaciones**: ninguna web puede enviarlas ni pedir permiso, salvo las de `google.com`, `google.es` y `youtube.com`.
+- **Sin telemetría, IA ni autocompletado** de direcciones, tarjetas y demás datos. La IA, función a función:
+  `GenAiDefaultSettings`, que las cubre todas, solo se admite desde la nube de Google. Al actualizar Chromium pueden aparecer
+  otras nuevas.
+- **Sin alertas de problemas de rendimiento**: tampoco hay política conocida. Va en `~/.config/chromium/Local State`, creado
+  antes del primer inicio y solo si no existe. No va en chezmoi: Chromium lo reescribe (§23, regla 2.5).
+- **Sin almacén de claves**: `--password-store=basic` en `~/.config/chromium-flags.conf` (chezmoi). Las cookies se cifran con una
+  clave fija y conocida: en reposo las protege el LUKS2. Fijado, para que instalar uno para otro programa no cambie el de Chromium.
+- **uBlock Origin Lite, sin filtrar por defecto**: solo en las webs donde el usuario lo active, desde su botón. Por política
+  (`3rdparty`, `defaultFiltering: none`), que se vuelve a aplicar al abrir; las webs activadas se conservan. Probado.
+- **A mano, una vez**: en Tampermonkey, activar «Permitir secuencias de comandos de usuario»; iniciar sesión en
+  Bitwarden y Checker Plus.
+- **Al instalarse abren seis pestañas de bienvenida.** `DoNotOpenWebsiteOnInstall`, la política de Checker Plus
+  para no abrir la suya, no tuvo efecto en la prueba.
+- **Certificados**: aparte, en §35. `AutoSelectCertificateForUrls` queda fuera: el filtro llevaría datos personales.
+- **Probado** en Chromium 159 con un perfil temporal y `/etc` simulado: se instalan las nueve, y una desactivada sigue
+  así al reiniciar. Aplicado en el sistema instalado (2026-12-31). **Falta** en una instalación.

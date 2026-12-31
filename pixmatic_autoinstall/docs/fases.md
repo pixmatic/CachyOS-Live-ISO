@@ -109,8 +109,8 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
 - [x] Ajustes en `~/.config/desktop.conf`, también las aplicaciones predeterminadas (2026-12-31,
       decisiones §39). En los dotfiles.
 - [ ] Probar en la tele a cambiar de modo y a quitar el HDR desde `desktop.conf`.
-- [ ] Almacén de claves (`org.freedesktop.secrets`) para VS Code, Chromium y
-      `github-cli`: elegir entre `kwallet` (ya llega como dependencia) y
+- [ ] Almacén de claves (`org.freedesktop.secrets`) para VS Code y `github-cli`
+      (Chromium, sin él: decisiones §40): elegir entre `kwallet` (ya llega como dependencia) y
       `gnome-keyring`, comprobar que las aplicaciones lo detectan en Hyprland
       y decidir cómo se desbloquea: con autologin y sin contraseña (decisiones
       §17), PAM no puede abrirlo al iniciar sesión.
@@ -449,6 +449,13 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
         autorización simulada (2026-12-30).
   - [x] Con los certificados reales, en los dos navegadores del sistema instalado (el usuario, 2026-12-30).
   - [x] En una instalación (el usuario, 2026-12-30).
+- [ ] Chromium por políticas: módulo `70-chromium.sh` (decisiones §40).
+  - [x] Extensiones (2026-12-31). Probadas con un perfil temporal.
+  - [x] Pestañas verticales, en `initial_preferences` (2026-12-31). Igual: probadas con un perfil temporal.
+  - [x] Buscador, inicio, contraseñas, notificaciones, descargas, DNS y alertas de rendimiento (2026-12-31). Igual.
+  - [x] Sin telemetría, IA ni autocompletado (2026-12-31). Igual.
+  - [x] Sin almacén de claves, en `chromium-flags.conf` (chezmoi, 2026-12-31).
+  - [ ] Probar (el usuario): en el sistema instalado, donde ya está aplicado, y en una instalación.
 - [x] Paquetes `chezmoi` y `etckeeper` instalados (2026-12-27).
 - [ ] `/etc` con **etckeeper**: no restaura nada; el script de primer arranque hace
       `init` y commits en sus distintas fases, y habilita `etckeeper.timer`
