@@ -2020,7 +2020,8 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
 - **Pantalla completa al abrir**: Hyprland ignora esa petición si el teclado lo tiene un panel
   (`Window.cpp`, `WINDOW_STATE_NO_INITIAL_FOCUS`), y los juegos nacerían en ventana y sin VRR.
   El lanzador suelta el teclado al abrir algo, hasta que sale la ventana o pasan 60 s.
-- **OLED**: fondo negro, y los iconos se desvanecen tras 60 s sin actividad.
+- **OLED**: fondo negro. Los iconos ya no se desvanecen solos (2026-12-31, el usuario): de eso se ocupará el
+  salvapantallas.
 - **Riesgo**: `quickshell` avisa de que puede fallar si se actualiza Qt y no se recompila (hoy,
   compilado con Qt 6.12.0 y el sistema con 6.12.1). Si se cae, no se reinicia: queda el fondo
   de Hyprland, y `SUPER+Q` sigue abriendo un terminal.
@@ -2257,7 +2258,7 @@ polkit (§17). Protege de quien pasa por delante; con el equipo apagado, protege
   `hyprland.lua` relanza si se cae. Usa el protocolo de bloqueo de Wayland: Hyprland tapa la sesión y no le
   envía teclas, tampoco si el bloqueo se cae.
 - **Cuándo**: `SUPER+L`, «Bloquear» en el menú de apagado, al suspender (retiene la suspensión hasta estar
-  bloqueado) y tras `lockSeconds` sin actividad, al principio del fichero. Desactivado por ahora
+  bloqueado) y tras un tiempo sin actividad, en `desktop.conf` (§39). Desactivado por ahora
   (`0`, el usuario).
 - **`PinPrompt.qml`**, compartido con `Polkit.qml`: pestañas para el PIN y la llave. La tecla que quita el
   salvapantallas no se escribe: con el envío al sexto dígito gastaría un intento del TPM.
@@ -2289,11 +2290,13 @@ Decisión del usuario: `hyprsunset`, que tiñe la pantalla entera, encendido y a
 (`NightLight.qml`, chezmoi) según lo que haya en el escritorio a la vista. Como cada ventana nace en su propio
 escritorio (§28), equivale casi siempre a un filtro por aplicación.
 
-- **4000 K, de 21:00 a 7:30**, al principio del fichero. El botón del lanzador lo cambia a mano hasta el siguiente
+- **4000 K, de 21:00 a 7:30**, en `desktop.conf` (§39). El botón del lanzador lo cambia a mano hasta el siguiente
   cambio de horario.
-- **Nunca** en juegos ni en vídeos a pantalla completa, sean de la aplicación que sean (vuelve 5 s después de
+- **Ni en juegos ni en vídeos a pantalla completa**, sean de la aplicación que sean, salvo que se active en
+  `desktop.conf` (vuelve 5 s después de
   pausarlos). Un vídeo dentro de una página sí lleva filtro: Hyprland no sabe en qué recuadro está.
 - **En todas las aplicaciones menos las de una lista**: Alacritty y VS Code (el usuario).
+  Los nombres salen con `qs -c desktop ipc call aplicaciones listar`.
 - **Con filtro** también el lanzador (con `SUPER`, sobre cualquier ventana) y los escritorios vacíos.
 - **Cambio de golpe y al momento** (el usuario): `render:ctm_animation = 0`. Mientras una ventana recién abierta no
   dice en qué escritorio está, se mantiene lo que hubiera: el suyo parecería vacío y el filtro parpadearía.
@@ -2302,3 +2305,23 @@ escritorio (§28), equivale casi siempre a un filtro por aplicación.
   limitar a rectángulos, sin salir en las capturas; falta ver si el tono coincide en HDR.
 - **Descartado**: una capa de color de Quickshell, que encendería los negros de la OLED, y los plugins de
   shaders por ventana, que hay que recompilar con cada Hyprland.
+
+## 39. Ajustes del escritorio en un solo fichero (2026-12-31)
+
+Decisión del usuario: `~/.config/desktop.conf` (chezmoi), con lo que se cambia a menudo y estaba repartido por
+varios ficheros: pantalla, bloqueo, luz nocturna, capturas, notificaciones, ventanas y aplicaciones. La
+sección del salvapantallas no tiene efecto hasta instalar waysaver.
+
+- **Formato TOML**, aunque se llame `.conf` (el usuario), porque lo leen Quickshell (`Settings.qml`) y Hyprland (`hyprland.lua`), admite comentarios y se escribe a
+  mano. Cada uno lleva su lector, solo de la parte sencilla: secciones, textos, números, `true`/`false` y listas
+  en una línea.
+- **Se aplica al guardar**: Quickshell vigila el fichero y recarga Hyprland si cambia algo suyo.
+- **Lo que falta o está mal toma el valor por defecto**, con un aviso que dice la línea.
+- **El modo de pantalla se comprueba antes** contra los que anuncia la tele, porque Hyprland intentaría también los
+  demás y podría dejarla sin imagen. El último válido queda en `~/.local/state/desktop-mode`, que es el que usa
+  `hyprland.lua`.
+- **Aplicaciones predeterminadas**, en `[abrir_con]`: cada una con su lista de categorías MIME (`image/*`), tipos
+  (`text/html`) y extensiones (`pdf`); manda lo más concreto (el usuario; descartados grupos con nombre propio).
+  `Apps.qml` lo traduce a tipos MIME en `~/.config/hyprland-mimeapps.list`, que en Hyprland manda sobre
+  `mimeapps.list`, el que reescriben las aplicaciones. No va en chezmoi: se genera al entrar. `SUPER+E` abre la
+  de carpetas.

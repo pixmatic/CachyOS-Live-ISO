@@ -106,6 +106,9 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       `SUPER+M` (decisiones §37).
 - [ ] Señal HDMI perdida al reanudar, una vez: repetir con el cable certificado (decisiones §37).
 - [ ] Bloqueo con el salvapantallas de verdad (`~/repos/waysaver`), cuando se instale.
+- [x] Ajustes en `~/.config/desktop.conf`, también las aplicaciones predeterminadas (2026-12-31,
+      decisiones §39). En los dotfiles.
+- [ ] Probar en la tele a cambiar de modo y a quitar el HDR desde `desktop.conf`.
 - [ ] Almacén de claves (`org.freedesktop.secrets`) para VS Code, Chromium y
       `github-cli`: elegir entre `kwallet` (ya llega como dependencia) y
       `gnome-keyring`, comprobar que las aplicaciones lo detectan en Hyprland
