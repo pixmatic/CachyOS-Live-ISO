@@ -456,6 +456,10 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
   - [x] Sin telemetría, IA ni autocompletado (2026-12-31). Igual.
   - [x] Sin almacén de claves, en `chromium-flags.conf` (chezmoi, 2026-12-31).
   - [ ] Probar (el usuario): en el sistema instalado, donde ya está aplicado, y en una instalación.
+- [ ] Firefox: módulo `71-firefox.sh`, lo que no sincroniza la cuenta (decisiones §41).
+  - [x] Botón de inicio y contenedores (2026-12-31). Probados con un perfil temporal.
+  - [x] Pestañas verticales, buscador, notificaciones, DNS, telemetría, IA y traducción (2026-12-31). Igual.
+  - [ ] Probar (el usuario): en el sistema instalado y en una instalación.
 - [x] Paquetes `chezmoi` y `etckeeper` instalados (2026-12-27).
 - [ ] `/etc` con **etckeeper**: no restaura nada; el script de primer arranque hace
       `init` y commits en sus distintas fases, y habilita `etckeeper.timer`

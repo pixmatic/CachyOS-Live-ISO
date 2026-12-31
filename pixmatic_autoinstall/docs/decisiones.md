@@ -2379,3 +2379,21 @@ Decisiones del usuario.
 - **Certificados**: aparte, en §35. `AutoSelectCertificateForUrls` queda fuera: el filtro llevaría datos personales.
 - **Probado** en Chromium 159 con un perfil temporal y `/etc` simulado: se instalan las nueve, y una desactivada sigue
   así al reiniciar. Aplicado en el sistema instalado (2026-12-31). **Falta** en una instalación.
+
+## 41. Firefox (2026-12-31)
+
+Decisiones del usuario. La cuenta de Firefox ya trae al iniciar sesión buena parte de los ajustes, las
+extensiones y los marcadores: aquí va solo lo que no sincroniza.
+
+- **Políticas**, en `/etc/firefox/policies/policies.json`, desde el módulo `71-firefox.sh`; `about:policies` muestra las aplicadas.
+  Firefox solo lee ese fichero, que es de `pixmatic-certs` (§35): el módulo añade lo suyo a lo que haya.
+- **Botón de página de inicio**, visible.
+- **Dos contenedores en lugar de los cuatro de serie**: «Account 2» (azul) y «No account» (amarillo). Solo al crear el perfil.
+- **Sin la extensión Multi-Account Containers**: los contenedores son nativos desde Firefox 153. Abrir siempre una web en el suyo
+  también, pero en la 162 viene desactivado (`privacy.containers.switchDuringNavigation.enabled`).
+- **Pestañas verticales** que se expanden al pasar el ratón; se pueden cambiar en Ajustes.
+- **DuckDuckGo como único buscador.** Los demás se quitan por su nombre, que depende del idioma y de la región: si Firefox añade
+  otro, hay que ponerlo en la lista.
+- **Notificaciones**: ninguna web puede enviarlas ni pedir permiso, sin excepciones (a diferencia de Chromium, §40).
+- **Sin DNS seguro, telemetría, estudios ni IA.** Firefox cuenta el traductor como IA: se queda, pero sin ofrecerse solo.
+- **Probado** en Firefox 162 con un perfil temporal y `/etc` simulado. **Falta** en una instalación.
