@@ -2366,6 +2366,8 @@ Decisiones del usuario.
   otras nuevas.
 - **Sin alertas de problemas de rendimiento**: tampoco hay política conocida. Va en `~/.config/chromium/Local State`, creado
   antes del primer inicio y solo si no existe. No va en chezmoi: Chromium lo reescribe (§23, regla 2.5).
+- **El perfil se llama como el usuario**, también por `Local State`. Con políticas, el asistente del primer inicio lo llamaría
+  «Trabajo»: se da por terminado con `browser.first_run_finished`. `initial_preferences` se sigue aplicando.
 - **Sin almacén de claves**: `--password-store=basic` en `~/.config/chromium-flags.conf` (chezmoi). Las cookies se cifran con una
   clave fija y conocida: en reposo las protege el LUKS2. Fijado, para que instalar uno para otro programa no cambie el de Chromium.
 - **uBlock Origin Lite, sin filtrar por defecto**: solo en las webs donde el usuario lo active, desde su botón. Por política

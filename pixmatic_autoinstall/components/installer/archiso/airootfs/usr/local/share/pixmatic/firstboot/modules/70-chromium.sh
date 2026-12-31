@@ -92,14 +92,20 @@ install -Dm644 /dev/stdin "${initial}" <<'EOF'
 EOF
 jq -e . "${initial}" > /dev/null || die "invalid JSON: ${initial}"
 
-# Sin «Alertas de problemas de rendimiento». Tampoco tiene política, y es de todo el
-# navegador, no del perfil: va en "Local State", que Chromium completa al abrirse.
+# Tampoco tienen política, y son de todo el navegador, no del perfil: van en "Local
+# State", que Chromium completa al abrirse. Sin «Alertas de problemas de rendimiento», y
+# el perfil, con el nombre del usuario: con políticas, el asistente del primer inicio lo
+# llamaría «Trabajo», así que se da por terminado (first_run_finished).
 state="${home}/.config/chromium/Local State"
 if [[ ! -e ${state} ]]; then
     as_user mkdir -p "${home}/.config"
     as_user mkdir -p -m700 "${state%/*}"
-    as_user tee "${state}" > /dev/null <<'EOF'
-{"performance_tuning":{"intervention_notification":{"enabled":false}}}
+    as_user tee "${state}" > /dev/null <<EOF
+{
+  "browser": { "first_run_finished": true },
+  "performance_tuning": { "intervention_notification": { "enabled": false } },
+  "profile": { "info_cache": { "Default": { "name": "${username}", "is_using_default_name": false } } }
+}
 EOF
 fi
 is false "$(jq .performance_tuning.intervention_notification.enabled "${state}")" "performance alerts"
