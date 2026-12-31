@@ -2325,3 +2325,5 @@ sección del salvapantallas no tiene efecto hasta instalar waysaver.
   `Apps.qml` lo traduce a tipos MIME en `~/.config/hyprland-mimeapps.list`, que en Hyprland manda sobre
   `mimeapps.list`, el que reescriben las aplicaciones. No va en chezmoi: se genera al entrar. `SUPER+E` abre la
   de carpetas.
+- **`~/.config/menus/applications.menu`** (chezmoi), con todas las aplicaciones: sin él, «Otra aplicación…» de Dolphin
+  sale vacío, porque ese menú lo trae Plasma.
