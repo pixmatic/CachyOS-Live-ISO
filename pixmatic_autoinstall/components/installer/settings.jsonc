@@ -446,7 +446,8 @@
         "grim", "ffmpeg", "exiv2", "wl-clipboard", "libnotify", "sound-theme-freedesktop",
         "qt6-imageformats",
 
-        // Sonidos de KDE Plasma: el de la ventana de polkit (decisiones §17).
+        // Sonidos de KDE Plasma: el de la ventana de polkit (decisiones §17) y
+        // el de las notificaciones (§29).
         "ocean-sound-theme",
 
         // Fuentes con iconos (Nerd Fonts), decisiones §30: JetBrains Mono para

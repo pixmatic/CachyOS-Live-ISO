@@ -1964,9 +1964,23 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
 - **`Spaces.qml`**: Quickshell 0.3.2 no atiende `changeworkspaceid`, y su lista de escritorios
   queda mal al renumerar. Los escritorios se deducen de los datos de cada ventana.
 - **Notificaciones** (`Notifications.qml`): hace de servidor, porque no había ninguno. Arriba a
-  la derecha; caducan a los 6 s, salvo las críticas. El texto se muestra sin interpretar y no
-  suenan. Con un juego o un vídeo a pantalla completa esperan a que termine: por el tipo de
-  contenido que declara la ventana, porque inhibe el reposo o por su clase. Sin historial.
+  la derecha; caducan a los 6 s, salvo las críticas, o cuando pida la aplicación. El texto se
+  muestra sin interpretar. Con un juego o un vídeo a pantalla completa ni se ven ni suenan, y
+  esperan a que termine: por el tipo de contenido que declara la ventana, porque inhibe el reposo
+  o por su clase. Sin historial. Comportamiento elegido por el usuario (2026-12-31):
+  - Entran deslizándose por la derecha y, al cerrarse, se desvanecen en 250 ms. Una barra fina
+    abajo, como en KDE, muestra el tiempo que les queda.
+  - No se mueven de su sitio: cada una ocupa el primer hueco libre desde arriba. Hasta cinco; las
+    demás esperan.
+  - Con el cursor encima se aclaran, no caducan (al salir, su tiempo empieza de cero) y sale una X,
+    como la de la vista de escritorios. La X o el botón derecho cierran sin más.
+  - Al hacer clic se hunden como un botón. Solo si hay acción, el cursor es una mano y el clic la
+    ejecuta y cierra la notificación.
+  - Suenan al aparecer, una sola vez si llegan varias juntas: `message-highlight`, de
+    `ocean-sound-theme` (elegido por el usuario entre los de Ocean, freedesktop y Oxygen). No, si la
+    aplicación lo pide (`suppress-sound`), como el aviso de las capturas, que ya tienen su sonido. Se
+    quita con `sonido` en `desktop.conf` (§39).
+  - Probado, clics incluidos, en un Hyprland anidado; con un vídeo de mpv, no con un juego.
 - **Volumen** (`VolumeOsd.qml`): una barra horizontal, centrada en la parte baja, que sale 1,5 s
   al cambiarlo o silenciarlo. También sobre juegos y vídeos; los clics la atraviesan.
 - **Mezclador** (`Mixer.qml`, el usuario, 2026-12-30), en lugar de `hyprpwcenter` y sin
