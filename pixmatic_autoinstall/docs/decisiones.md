@@ -2282,3 +2282,23 @@ polkit (§17). Protege de quien pasa por delante; con el equipo apagado, protege
   ambos, pantalla que se desconecta e inactividad. `test.sh` de `pixmatic-auth`, bien. En el
   sistema instalado (el usuario, 2026-12-31): PIN, llave, suspensión y la ventana de polkit. **Falta** el
   inicio de sesión de tty1 y la caída de Hyprland, en una instalación. `hyprlock` ya no se instala.
+
+## 38. Luz nocturna (2026-12-31)
+
+Decisión del usuario: `hyprsunset`, que tiñe la pantalla entera, encendido y apagado por Quickshell
+(`NightLight.qml`, chezmoi) según lo que haya en el escritorio a la vista. Como cada ventana nace en su propio
+escritorio (§28), equivale casi siempre a un filtro por aplicación.
+
+- **4000 K, de 21:00 a 7:30**, al principio del fichero. El botón del lanzador lo cambia a mano hasta el siguiente
+  cambio de horario.
+- **Nunca** en juegos ni en vídeos a pantalla completa, sean de la aplicación que sean (vuelve 5 s después de
+  pausarlos). Un vídeo dentro de una página sí lleva filtro: Hyprland no sabe en qué recuadro está.
+- **En todas las aplicaciones menos las de una lista**: Alacritty y VS Code (el usuario).
+- **Con filtro** también el lanzador (con `SUPER`, sobre cualquier ventana) y los escritorios vacíos.
+- **Cambio de golpe y al momento** (el usuario): `render:ctm_animation = 0`. Mientras una ventana recién abierta no
+  dice en qué escritorio está, se mantiene lo que hubiera: el suyo parecería vacío y el filtro parpadearía.
+- **En un mosaico mixto, filtro en toda la pantalla.** Siguiente paso: que ahí lo haga un shader
+  (`decoration:screen_shader`) solo sobre las ventanas que lo piden. Probado en un Hyprland anidado que se puede
+  limitar a rectángulos, sin salir en las capturas; falta ver si el tono coincide en HDR.
+- **Descartado**: una capa de color de Quickshell, que encendería los negros de la OLED, y los plugins de
+  shaders por ventana, que hay que recompilar con cada Hyprland.

@@ -78,7 +78,10 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       `gaming_packages`.
 - [x] Utilidades del ecosistema de Hyprland, en su propio grupo (2026-12-27,
       decisiones §8).
-- [ ] Ecosistema de Hyprland: decidir si se usa `hyprsunset` y su arranque.
+- [x] Luz nocturna: `hyprsunset`, controlado por Quickshell (2026-12-31, decisiones §38). En los
+      dotfiles. Probado en el sistema instalado (el usuario); con juegos, no.
+- [ ] Luz nocturna solo en algunas ventanas de un mosaico, con un shader: comparar antes el tono con
+      `hyprsunset` en HDR (decisiones §38).
 - [x] Pantalla (4K a 120 Hz, HDR, VRR, escala), tema oscuro y diálogos de archivos
       (2026-12-28, decisiones §27). Instalación limpia: 2026-12-30.
 - [x] Ventanas: escritorio nuevo para cada una, `SUPER+TAB`, mosaico sin huecos y bordes

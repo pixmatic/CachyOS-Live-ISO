@@ -339,7 +339,7 @@
             // Cierre ordenado de las aplicaciones al salir. No: lo hace
             // Quickshell (decisiones §29).
             "hyprshutdown": false,
-            // Filtro de luz azul.
+            // Filtro de luz azul. Lo arranca y controla Quickshell (decisiones §38).
             "hyprsunset": true,
             // Selector de color.
             "hyprpicker": false,
