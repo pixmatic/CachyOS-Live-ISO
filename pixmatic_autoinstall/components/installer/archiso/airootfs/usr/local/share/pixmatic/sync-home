@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
 # Copia ~/repos, ~/.claude y ~/.claude.json en la carpeta home de Google Drive
-# (decisiones §34), de dos maneras:
-#   --push y --pull: fichero a fichero, en un solo sentido, para el uso diario.
+# (--remote, con rclone) o en la RAID (--local, con rsync) (decisiones §34), de
+# dos maneras:
+#   push y pull: fichero a fichero, en un solo sentido, para el uso diario.
 #     El destino queda idéntico al origen: también se borra lo que sobre en él.
-#   --backup y --restore: un solo home.tar.zst, mucho más rápido para traerlo
+#   backup y restore: un solo home.tar.zst, mucho más rápido para traerlo
 #     todo a un sistema nuevo. Desatendidos, sin confirmación.
 set -euo pipefail
 
 REMOTE="google-drive:home"
-ARCHIVE="$REMOTE/home.tar.zst"   # --push y --pull no lo tocan
+RAID="/mnt/raid"
+LOCAL="$RAID/backups/home"   # creado a mano, del usuario
+ARCHIVE="home.tar.zst"       # push y pull no lo tocan
 ITEMS=(repos .claude .claude.json)
 
 # --- Exclusiones de repos ---
-# Directorios de compilación, dependencias y cachés: no se copian. --push los
-# borra de Drive y --pull no toca los locales. No se mira .gitignore, y .git va
+# Directorios de compilación, dependencias y cachés: no se copian. push los
+# borra de la copia y pull no toca los locales. No se mira .gitignore, y .git va
 # entero (una rama "build/x" es .git/refs/heads/build/x).
 EXCLUDE=(target node_modules .venv venv __pycache__ .mypy_cache .ruff_cache
          .pytest_cache .tox .nox .eggs "*.egg-info" .ipynb_checkpoints .pio .build
@@ -34,24 +37,31 @@ CLAUDE_EXCLUDE=(".credentials.json*" .last-cleanup cache shell-snapshots session
 
 usage() {
     cat <<EOF
-Uso: sync-home --push | --pull [--dry-run]
-     sync-home --backup | --restore
+Uso: sync-home push | pull --local | --remote [--dry-run | --yes]
+     sync-home backup | restore --local | --remote
 
 Copia ${ITEMS[*]} (de $HOME), sin el login de Claude Code.
 
-  --push     $HOME -> $REMOTE
-  --pull     $REMOTE -> $HOME
-  --dry-run  muestra qué cambiaría, sin confirmación y sin tocar nada
+  push       $HOME -> copia, fichero a fichero
+  pull       copia -> $HOME, fichero a fichero
+  backup     $HOME -> $ARCHIVE de la copia (sustituye al anterior)
+  restore    $ARCHIVE de la copia -> $HOME (falla si ya existe algo de lo
+             anterior). backup y restore no piden confirmación.
 
-  --backup   $HOME -> $ARCHIVE (sustituye al anterior)
-  --restore  $ARCHIVE -> $HOME (falla si ya existe algo de lo anterior)
-             Estas dos no piden confirmación.
+Dónde está la copia (obligatorio):
+  --local    $LOCAL
+  --remote   $REMOTE
+
+  --dry-run  con push y pull: muestra qué cambiaría, sin confirmación y sin
+             tocar nada
+  --yes      con push y pull: sin confirmación
 EOF
 }
 
 die() { echo "sync-home: $*" >&2; exit 1; }
 
 confirm() {
+    (( ! yes )) || return 0
     local answer
     read -r -p "$1 [s/N] " answer || answer=""
     [[ "$answer" =~ ^([sS]|[sS][iIíÍ])$ ]] || { echo "Cancelado."; exit 1; }
@@ -61,15 +71,21 @@ not_empty() {
     if [[ -d "$1" ]]; then [[ -n "$(ls -A -- "$1")" ]]; else [[ -s "$1" ]]; fi
 }
 
-# Un origen vacío borraría lo que hay en Drive, o daría una copia incompleta
-check_local() {
+# Un origen vacío borraría lo que hay en el destino, o daría una copia incompleta
+check_source() {  # <directorio>
     local item
     for item in "${ITEMS[@]}"; do
-        not_empty "$HOME/$item" || die "$HOME/$item no existe o está vacío; no se copia nada"
+        not_empty "$1/$item" || die "$1/$item no existe o está vacío; no se copia nada"
     done
 }
 
-# Directorio temporal en el $HOME, no en /tmp (RAM): el mv final de --restore es
+# La RAID se monta con nofail: puede no estar
+check_raid() {
+    mountpoint -q "$RAID" || die "$RAID no está montado"
+    [[ -d "$LOCAL" && -w "$LOCAL" ]] || die "$LOCAL no existe o no se puede escribir en él"
+}
+
+# Directorio temporal en el $HOME, no en /tmp (RAM): el mv final de restore es
 # inmediato, así que nada queda a medias.
 make_staging() {
     staging="$(mktemp -d "$HOME/.sync-home.XXXXXX")"
@@ -80,12 +96,18 @@ make_staging() {
 
 # Progreso en una terminal; si no (primer arranque), una línea cada 30 s
 copy_archive() {  # <origen> <destino>
+    if [[ "$copy" == "$LOCAL" ]]; then
+        local progress=()
+        [[ ! -t 1 ]] || progress=(--info=progress2)
+        rsync -a "${progress[@]}" "$1" "$2"
+        return
+    fi
     local stats=(--stats 30s --stats-one-line --stats-log-level NOTICE)
     [[ ! -t 1 ]] || stats=(--progress)
     rclone copyto "$1" "$2" --drive-chunk-size 64M "${stats[@]}"
 }
 
-# Lo que se copia, con las mismas exclusiones que --push
+# Lo que se copia, con las mismas exclusiones que push
 list_repos() {  # <acción de find>
     local expr=() keep=() name
     for name in "${EXCLUDE[@]}"; do expr+=(-o -name "$name"); done
@@ -117,7 +139,7 @@ BAR='p=$TAR_CHECKPOINT; [ "$p" -le 99 ] || p=99
     printf "\r[%-50s] %3d %%" "$(printf "%*s" $((p / 2)) "" | tr " " "#")" "$p" >&2'
 
 backup() {
-    check_local
+    check_source "$HOME"
     make_staging
     cd "$HOME"
     snapshot_claude
@@ -136,10 +158,10 @@ backup() {
     # Si algo de repos cambia mientras se lee, tar da error y no se sube nada
     tar --null --no-recursion "${progress[@]}" -cf - \
             -C "$HOME" -T "$staging/repos.list" -C "$staging/claude" -T "$staging/claude.list" \
-        | zstd -q -T0 -15 --long=27 -o "$staging/home.tar.zst"
+        | zstd -q -T0 -3 -o "$staging/$ARCHIVE"
     [[ ! -t 2 ]] || printf '\r[%s] 100 %%\n' "$(printf '%50s' '' | tr ' ' '#')" >&2
-    echo "Subiendo $(du -h "$staging/home.tar.zst" | cut -f1) a $ARCHIVE..."
-    copy_archive "$staging/home.tar.zst" "$ARCHIVE"
+    echo "Copiando $(du -h "$staging/$ARCHIVE" | cut -f1) a $copy/$ARCHIVE..."
+    copy_archive "$staging/$ARCHIVE" "$copy/$ARCHIVE"
     echo "Copia terminada."
 }
 
@@ -149,52 +171,64 @@ restore() {
         [[ ! -e "$HOME/$item" && ! -L "$HOME/$item" ]] || die "$HOME/$item ya existe; no se restaura nada"
     done
     make_staging
-    echo "Descargando $ARCHIVE..."
-    copy_archive "$ARCHIVE" "$staging/home.tar.zst"
+    echo "Copiando $copy/$ARCHIVE..."
+    copy_archive "$copy/$ARCHIVE" "$staging/$ARCHIVE"
     echo "Descomprimiendo..."
     mkdir "$staging/home"
-    zstd -q -dc --long=27 "$staging/home.tar.zst" | tar -xpf - -C "$staging/home"
+    # --long=27: las copias anteriores a 2027-01-01 lo usaban
+    zstd -q -dc --long=27 "$staging/$ARCHIVE" | tar -xpf - -C "$staging/home"
     for item in "${ITEMS[@]}"; do
-        not_empty "$staging/home/$item" || die "$ARCHIVE no contiene $item"
+        not_empty "$staging/home/$item" || die "$copy/$ARCHIVE no contiene $item"
     done
     for item in "${ITEMS[@]}"; do mv -T "$staging/home/$item" "$HOME/$item"; done
     echo "Restaurado en $HOME: ${ITEMS[*]}."
 }
 
-mode="" dry=0
+mode="" copy="" dry=0 yes=0
 for arg in "$@"; do
     case "$arg" in
-        --push|--pull|--backup|--restore)
+        push|pull|backup|restore)
             [[ -z "$mode" ]] || die "indica una sola operación"
             mode="$arg" ;;
+        --local|--remote)
+            [[ -z "$copy" ]] || die "indica solo una: --local o --remote"
+            if [[ "$arg" == --local ]]; then copy="$LOCAL"; else copy="$REMOTE"; fi ;;
         --dry-run) dry=1 ;;
+        --yes) yes=1 ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; exit 2 ;;
     esac
 done
 [[ -n "$mode" ]] || { usage >&2; exit 2; }
+[[ -n "$copy" ]] || die "indica --local o --remote"
+[[ "$copy" != "$LOCAL" ]] || check_raid
 
-if [[ "$mode" == --backup || "$mode" == --restore ]]; then
-    (( ! dry )) || die "--dry-run solo vale con --push y --pull"
-    "${mode#--}"
+if [[ "$mode" == backup || "$mode" == restore ]]; then
+    (( ! dry )) || die "--dry-run solo vale con push y pull"
+    (( ! yes )) || die "--yes solo vale con push y pull"
+    "$mode"
     exit
 fi
 
-if [[ "$mode" == --push ]]; then
-    check_local
-    src="$HOME" dst="$REMOTE"
+if [[ "$mode" == push ]]; then
+    check_source "$HOME"
+    src="$HOME" dst="$copy"
 else
-    src="$REMOTE" dst="$HOME"
+    [[ "$copy" != "$LOCAL" ]] || check_source "$LOCAL"
+    src="$copy" dst="$HOME"
 fi
 
+# --- Con rclone (--remote) ---
 # --links: guarda los enlaces simbólicos como ficheros .rclonelink.
 # --create-empty-src-dirs: git necesita directorios vacíos (p. ej. .git/refs).
 # --drive-skip-gdocs: ignora los documentos de Google (ni se bajan ni se borran).
 opts=(--links --create-empty-src-dirs --drive-skip-gdocs --fast-list
       --transfers 8 --checkers 16)
-# Solo en --push: en --pull borraría los target, .venv, login, etc. locales.
-[[ "$mode" == --pull ]] || opts+=(--delete-excluded)
-if (( dry )); then opts+=(--dry-run); else opts+=(--progress); fi
+# Solo en push: en pull borraría los target, .venv, login, etc. locales.
+[[ "$mode" == pull ]] || opts+=(--delete-excluded)
+if (( dry )); then opts+=(--dry-run)
+elif [[ -t 1 ]]; then opts+=(--progress)
+else opts+=(--stats 30s --stats-one-line --stats-log-level NOTICE); fi
 
 # Gana la primera regla que coincide
 repos_filter=(--filter "+ .git/**")
@@ -206,7 +240,7 @@ for name in "${CLAUDE_EXCLUDE[@]}"; do claude_filter+=(--filter "- /$name" --fil
 
 # Uno por uno, nunca el $HOME entero: así un error en los filtros no puede
 # borrar nada más, y home.tar.zst queda fuera.
-sync_all() {
+sync_remote() {
     echo "--- repos"
     rclone sync "$src/repos" "$dst/repos" "${opts[@]}" "${repos_filter[@]}"
     # --local-no-check-updated: Claude Code puede estar escribiendo
@@ -216,6 +250,36 @@ sync_all() {
     local json=(--local-no-check-updated)
     (( ! dry )) || json+=(--dry-run)
     rclone copyto "$src/.claude.json" "$dst/.claude.json" "${json[@]}"
+}
+
+# --- Con rsync (--local) ---
+# Las mismas reglas. Un directorio excluido termina en /, y *** es él y todo su
+# contenido. Sin --delete-excluded (pull), lo excluido del destino no se toca.
+rsync_opts=(-aH --delete)
+[[ "$mode" == pull ]] || rsync_opts+=(--delete-excluded)
+if (( dry )); then rsync_opts+=(--dry-run --itemize-changes)
+elif [[ -t 1 ]]; then rsync_opts+=(--info=progress2 --no-inc-recursive); fi
+
+repos_rules=(--filter "+ .git/***")
+for dir in "${KEEP[@]}"; do repos_rules+=(--filter "+ /$dir/***"); done
+for dir in "${EXCLUDE[@]}"; do repos_rules+=(--filter "- $dir/"); done
+for dir in "${EXCLUDE_TOP[@]}"; do repos_rules+=(--filter "- /*/$dir/"); done
+claude_rules=()
+for name in "${CLAUDE_EXCLUDE[@]}"; do claude_rules+=(--filter "- /$name"); done
+
+# También uno por uno
+sync_local() {
+    echo "--- repos"
+    rsync "${rsync_opts[@]}" "${repos_rules[@]}" "$src/repos/" "$dst/repos/"
+    # Código 24: Claude Code ha borrado algún fichero mientras tanto
+    echo "--- .claude"
+    rsync "${rsync_opts[@]}" "${claude_rules[@]}" "$src/.claude/" "$dst/.claude/" || (( $? == 24 ))
+    echo "--- .claude.json"
+    rsync "${rsync_opts[@]}" "$src/.claude.json" "$dst/.claude.json"
+}
+
+sync_all() {
+    if [[ "$copy" == "$LOCAL" ]]; then sync_local; else sync_remote; fi
 }
 
 echo "Origen:  $src"
@@ -228,9 +292,9 @@ if (( dry )); then
 fi
 
 echo "En el destino se sobrescribirá lo que difiera y se borrará lo que no esté en el origen."
-[[ "$mode" == --pull ]] || echo "También se borrarán de Drive los directorios de compilación y cachés."
-confirm "¿Continuar con ${mode#--}?"
-if [[ "$mode" == --pull ]]; then
+[[ "$mode" == pull ]] || echo "También se borrarán de la copia los directorios de compilación y cachés."
+confirm "¿Continuar con $mode?"
+if [[ "$mode" == pull ]]; then
     existing=()
     for item in "${ITEMS[@]}"; do ! not_empty "$HOME/$item" || existing+=("$item"); done
     if (( ${#existing[@]} )); then
@@ -242,4 +306,4 @@ if [[ "$mode" == --pull ]]; then
 fi
 
 sync_all
-if [[ "$mode" == --pull ]]; then chmod 600 "$HOME/.claude.json"; chmod 700 "$HOME/.claude"; fi
+if [[ "$mode" == pull ]]; then chmod 600 "$HOME/.claude.json"; chmod 700 "$HOME/.claude"; fi

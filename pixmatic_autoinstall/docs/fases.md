@@ -443,10 +443,14 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
       `/usr/local/bin` (2026-12-27, decisiones §25). Instalado así el 2026-12-30.
 - [x] `sync-home`: `~/repos` en Google Drive (2026-12-29, decisiones §34). Instalado el
       2026-12-30.
-- [x] `sync-home --backup` y `--restore`, y módulo `85-home.sh` (2026-12-29, decisiones §34).
+- [x] `sync-home backup` y `restore`, y módulo `85-home.sh` (2026-12-29, decisiones §34).
       Probados a mano con Drive real; el módulo, en una instalación (2026-12-30): 6,5 GiB
       restaurados.
 - [x] También `~/.claude`, sin el login, y `~/.claude.json` (2026-12-30).
+- [ ] `sync-home`: `push`, `pull`, `backup` y `restore` sin `--`, y `--local` (RAID) o `--remote` (2027-01-01, decisiones §34).
+      `push --local` y `backup --local`, probados con la RAID real (2027-01-01); falta `--remote` con Drive.
+- [ ] `85-home.sh`: RAID y luego Drive, con cuatro intentos (2027-01-01, decisiones §34). Probado con directorios
+      temporales; falta en una instalación.
 - [ ] `save-config`: commit y push de los dotfiles (2026-12-31, decisiones §44). Probado con un `$HOME` y un
       repo temporales. Falta en una instalación.
 - [x] `rclone.conf` en los dotfiles, cifrado (2026-12-30).

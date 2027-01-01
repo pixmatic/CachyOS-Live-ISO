@@ -2199,21 +2199,30 @@ indicar aplicación elegía la primera de su lista.
 
 ## 34. `sync-home`: `~/repos` y `~/.claude` en Google Drive (2026-12-29)
 
-Pedido por el usuario (hasta el 2026-12-30, `sync-repos`). `sync-home --push` o `--pull` copia, en un solo sentido, entre el `$HOME`
+Pedido por el usuario (hasta el 2026-12-30, `sync-repos`). `sync-home push` o `pull` copia, en un solo sentido, entre el `$HOME`
 y la carpeta `home` del remoto `google-drive` de `rclone`: `repos` y, desde el 2026-12-30, `.claude` y
 `.claude.json`.
 
 - El script, en `/usr/local/lib/pixmatic/sync-home`, con enlace en `/usr/local/bin` (como §25). Lo
   pone el instalador.
-- Usa `rclone sync`: el destino queda idéntico al origen, y se borra lo que sobre. En Drive, lo
-  borrado va a la papelera; en local, no hay copia.
-- Pide confirmación, y una segunda en `--pull` si ya hay algo en local. `--push` se niega si
-  falta o está vacío alguno de los tres: borraría lo de Drive. `--dry-run` solo muestra los cambios.
-- Drive no guarda los permisos: tras un `--pull`, los ficheros pierden el bit de ejecución. Los
+- Usa `rclone sync` (en local, `rsync --delete`): el destino queda idéntico al origen, y se borra lo que sobre. En Drive, lo
+  borrado va a la papelera; en el `$HOME` y en la RAID, no.
+- `push`, `pull`, `backup` y `restore` son argumentos, sin `--` (el usuario, 2027-01-01; antes, opciones).
+- **`--remote` o `--local`** (el usuario, 2027-01-01), con los cuatro: la copia está en Google Drive o en
+  `/mnt/raid/backups/home` (§46). Hay que indicar una: no hay valor por defecto, para no borrar en el sitio
+  equivocado. Misma estructura y exclusiones en las dos.
+  - La local se hace con `rsync` (el usuario): entre discos locales conserva permisos, enlaces simbólicos y
+    enlaces duros, y también copia los cambios que son solo de permisos, que `rclone` no detecta. `cp` y `scp` no
+    borran lo que sobra ni tienen exclusiones.
+  - Se niega si la RAID no está montada (`nofail`) o falta el directorio, y `pull --local`, si
+    falta o está vacío alguno de los tres en la copia.
+- Pide confirmación, y una segunda en `pull` si ya hay algo en local. `push` se niega si
+  falta o está vacío alguno de los tres: borraría lo de la copia. `--dry-run` solo muestra los cambios.
+- Drive no guarda los permisos: tras un `pull`, los ficheros pierden el bit de ejecución. Los
   enlaces simbólicos se guardan como `.rclonelink`, y los documentos de Google se ignoran.
 - De `repos`, excluye los directorios de compilación, dependencias y cachés (`target`, `node_modules`, `.venv`,
-  `__pycache__`, `.pio`...; lista en el script): no se copian; `--push` los borra de Drive
-  (`--delete-excluded`) y `--pull` no toca los locales. Excepciones que sí se copian: `notis/dist` y `waysaver/tmp`. `build`,
+  `__pycache__`, `.pio`...; lista en el script): no se copian; `push` los borra de la copia
+  (`--delete-excluded`) y `pull` no toca los locales. Excepciones que sí se copian: `notis/dist` y `waysaver/tmp`. `build`,
   `dist`, `out` y `tmp`, solo en la raíz de cada proyecto: más adentro pueden ser código fuente
   (`qmk_firmware/lib/chibios/doc/build`). `.git` va siempre entero, y no se tiene en cuenta
   `.gitignore` ni `.git/info/exclude` (decisión del usuario).
@@ -2224,18 +2233,23 @@ y la carpeta `home` del remoto `google-drive` de `rclone`: `repos` y, desde el 2
   puede estar escribiendo: que un fichero cambie durante la copia no es un error.
 - Se sincroniza cada elemento por separado, nunca el `$HOME` entero: un error en los filtros no
   puede borrar nada más.
-- **`--backup` y `--restore`** (el usuario): un solo `home/home.tar.zst` (`--push` y `--pull` no lo tocan), para uso
-  ocasional y para cada reinstalación; `--push` y `--pull`, para el uso diario. Con decenas de miles
+- **`backup` y `restore`** (el usuario): un solo `home/home.tar.zst` (`push` y `pull` no lo tocan), para uso
+  ocasional y para cada reinstalación; `push` y `pull`, para el uso diario. Con decenas de miles
   de ficheros pequeños, bajar uno solo es mucho más rápido. Desatendidos y sin confirmación.
   - Mismas exclusiones, y `tar` sí conserva permisos y enlaces.
-  - `zstd -15 --long=27`: con 643 MB de clones de prueba, `-19` tardaba seis veces más para ahorrar
-    menos de un 1 %.
-  - `--backup` sustituye la copia anterior; falla si falta alguno de los tres, o si algún
+  - `zstd -3` (el usuario, 2027-01-01; antes, `-15 --long=27`, que tardaba mucho). Con los datos reales (9,05 GB), solo
+    leer y comprimir: `tar` solo, 2 s; `-3`, 4 s y 7,38 GB; `-15 --long=27`, 42 s y 7,09 GB.
+  - `backup` sustituye la copia anterior; falla si falta alguno de los tres, o si algún
     fichero de `repos` cambia mientras se lee.
-  - `--restore` falla si ya existe alguno de los tres. Descomprime en un directorio temporal del `$HOME` y lo
+  - `restore` falla si ya existe alguno de los tres. Descomprime en un directorio temporal del `$HOME` y lo
     mueve al final: nada queda a medias.
 - **Restauración automática**: módulo `85-home.sh` del primer arranque, con `restore_home` en
-  `settings.jsonc`. Tres intentos; si falla, falla la instalación (§23).
+  `settings.jsonc`. Por orden, hasta que uno funcione (el usuario, 2027-01-01): `pull --local`, `restore --local`,
+  `restore --remote` y `pull --remote`. Tras cualquier error, borra lo que haya quedado a medias y pasa al siguiente; si
+  fallan los cuatro, falla la instalación (§23). Por eso exige que al empezar no exista ninguno de los tres.
+  - Sin más reintentos: `rclone` ya reintenta por su cuenta.
+  - Gana la primera copia que funcione, no la más reciente: antes de reinstalar, `push --local`.
+  - `--yes` (solo con `push` y `pull`) quita la confirmación, para usarlo desatendido.
 - **El remoto (`~/.config/rclone/rclone.conf`, con el token) tiene que venir de chezmoi**, cifrado y
   con `create_`: rclone reescribe el fichero al renovar el token, así que solo se crea si falta.
 
@@ -2569,7 +2583,7 @@ La crea `raid-setup.sh` de `refind_boot`; el instalador no la abre, no la format
   crearla, y lo borrado se copiaría a la de `$HOME`.
 - **Dolphin**: se oculta `raid0-luks` y su contenido sale como «RAID0» (§43).
 - **Al regenerar la RAID, o restaurar una copia de su cabecera sin esta ranura**, hay que volver a añadirla con la misma clave,
-  con la RAID y una llave conectadas; y, si se ha regenerado, con ella montada, volver a crear la papelera:
+  con la RAID y una llave conectadas; y, si se ha regenerado, con ella montada, volver a crear la papelera y el directorio de copias:
 
   ```bash
   ./pixmatic_autoinstall/secrets.sh open
@@ -2578,4 +2592,6 @@ La crea `raid-setup.sh` de `refind_boot`; el instalador no la abre, no la format
       /run/pixmatic-secrets/raid/raid0.key
   ./pixmatic_autoinstall/secrets.sh close
   sudo install -d -m700 -o 1000 -g 1000 /mnt/raid/.Trash-1000
+  sudo install -d /mnt/raid/backups
+  sudo install -d -m700 -o 1000 -g 1000 /mnt/raid/backups/home   # sync-home --local (§34)
   ```

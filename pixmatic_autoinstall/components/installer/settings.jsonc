@@ -73,10 +73,11 @@
     "chezmoi_repo": "git@github.com:pixmatic/dotfiles.git",
 
     // Restaurar ~/repos, ~/.claude (sin el login) y ~/.claude.json en el primer
-    // arranque, de la copia en Google Drive que hace "sync-home --backup"
-    // (decisiones §34). Necesita chezmoi_repo, con rclone.conf en los dotfiles,
-    // y rclone (extra_packages). Si falta la copia o no se puede bajar, falla la
-    // instalación.
+    // arranque, de las copias de sync-home (decisiones §34). Por orden, hasta que
+    // una funcione: pull --local, restore --local (RAID), restore --remote y
+    // pull --remote (Google Drive); si fallan todas, falla la instalación.
+    // Necesita chezmoi_repo, con rclone.conf en los dotfiles, y rclone
+    // (extra_packages).
     // Valores: true, false.
     // Por defecto: false.
     "restore_home": true,
