@@ -441,12 +441,12 @@
 
         // Para las capturas de pantalla de Quickshell (decisiones §29): capturar,
         // convertir a WebP, metadatos, copiar, avisar, el sonido y la miniatura
-        // del aviso.
+        // del aviso. wl-clipboard, también para la ventana del portapapeles.
         "grim", "ffmpeg", "exiv2", "wl-clipboard", "libnotify", "sound-theme-freedesktop",
         "qt6-imageformats",
 
         // Sonidos de KDE Plasma: el de la ventana de polkit (decisiones §17) y
-        // el de las notificaciones (§29).
+        // los de las notificaciones y el portapapeles (§29).
         "ocean-sound-theme",
 
         // Fuentes con iconos (Nerd Fonts), decisiones §30: JetBrains Mono para

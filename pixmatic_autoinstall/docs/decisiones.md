@@ -2048,6 +2048,26 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
     principal después de esa versión (`3773b9cfc5`, `b5abd60ccb` y `705a5d89f3`): **repetir la
     prueba con la siguiente**.
   - Probado en el sistema instalado (el usuario, 2026-12-31). `hyprshot` ya no se instala.
+- **Portapapeles** (`Clipboard.qml` y `clipboard-read.sh`, el usuario, 2027-01-01): al copiar o cortar
+  suena un clic (`button-pressed`, de `ocean-sound-theme`) y lo copiado sale 1,5 s en el centro, en
+  600×400. Se ajusta en `[portapapeles]` de `desktop.conf` (§39).
+  - Texto, más grande cuanto más corto y con «…» si no cabe; imágenes, ajustadas a la ventana y al
+    200 % como mucho; ficheros, con icono o miniatura, nombre y carpeta (si son varios, los doce primeros).
+  - Con el cursor encima no se va hasta que sale; si ya estaba ahí al copiar, solo si se mueve. La
+    posición se pregunta a Hyprland mientras está a la vista, para que los clics la atraviesen.
+  - «Cortado» solo con ficheros: con lo demás, el portapapeles no lo distingue de copiar.
+  - Lo que un gestor de contraseñas marca como secreto (`x-kde-passwordManagerHint`) no se muestra.
+    La extensión de Bitwarden no lo marca: en Chromium se reconoce por el origen de la copia
+    (`chromium/x-source-url`). Firefox no lo indica, así que ahí **la contraseña se ve** (el usuario lo deja así;
+    descartado ocultar todo lo que se copie de Firefox como texto sin formato).
+  - **Historial, con `copyq`**: las últimas 200 copias, en disco y sin caducidad. En el sistema instalado, una
+    regla suya descarta las de Bitwarden en Chromium, por el mismo origen; las de Firefox se guardan. No está en
+    chezmoi (CopyQ reescribe el fichero, §23, regla 2.5) ni en el instalador: se pierde al reinstalar.
+    Probado con extensiones de prueba. **Falta** probarlo con Bitwarden.
+  - Ni se ve ni suena con un juego o un vídeo a pantalla completa, ni con las capturas, que se siguen
+    copiando y ya avisan.
+  - Avisa `wl-paste --watch`. Claude Code copia al seleccionar: se quita en `/config`, «Copy on select».
+  - Probado en un Hyprland anidado, con el corte de ficheros simulado. **Falta** probar el corte desde Dolphin.
 - **Menú de apagado** (`Power.qml`, `PowerMenu.qml`): apagar, reiniciar y suspender, con
   `SUPER+CTRL` en el centro o con el botón del lanzador, arriba a la izquierda. Se abre sin
   nada elegido.
@@ -2359,7 +2379,7 @@ escritorio (§28), equivale casi siempre a un filtro por aplicación.
 ## 39. Ajustes del escritorio en un solo fichero (2026-12-31)
 
 Decisión del usuario: `~/.config/desktop.conf` (chezmoi), con lo que se cambia a menudo y estaba repartido por
-varios ficheros: pantalla, bloqueo, luz nocturna, capturas, notificaciones, red, ventanas y aplicaciones. La
+varios ficheros: pantalla, bloqueo, luz nocturna, capturas, notificaciones, portapapeles, red, ventanas y aplicaciones. La
 sección del salvapantallas no tiene efecto hasta instalar waysaver.
 
 - **Formato TOML**, aunque se llame `.conf` (el usuario), porque lo leen Quickshell (`Settings.qml`) y Hyprland (`hyprland.lua`), admite comentarios y se escribe a

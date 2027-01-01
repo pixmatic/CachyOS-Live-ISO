@@ -110,6 +110,8 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
 - [ ] Ventana de estado del sistema en el lanzador: temperaturas, uso, memoria, discos y
       ventiladores (más adelante, el usuario).
 - [x] Capturas con Quickshell, sin `hyprshot` (2026-12-31, decisiones §29). En los dotfiles.
+- [ ] Portapapeles: sonido y ventana con lo copiado (2027-01-01, decisiones §29). En los dotfiles.
+      Falta que lo pruebe el usuario, también al cortar ficheros en Dolphin.
 - [ ] Capturas: repetir la prueba de HDR con la versión de Hyprland que siga a la 0.57.2
       (decisiones §29).
 - [x] Bloqueo de pantalla con Quickshell, sin `hyprlock` (2026-12-31, decisiones §37). En los
@@ -127,8 +129,8 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       y decidir cómo se desbloquea: con autologin y sin contraseña (decisiones
       §17), PAM no puede abrirlo al iniciar sesión.
 - [ ] Portapapeles: arrancar `copyq` con la sesión, atajo para el historial y
-      excluir al gestor de contraseñas. Aviso sonoro al copiar o cortar (el usuario), p. ej.
-      `wl-paste --watch pw-play /usr/share/sounds/freedesktop/stereo/message.oga`.
+      excluir al gestor de contraseñas: hecho con Bitwarden en Chromium, solo en el sistema instalado; en
+      Firefox no se puede distinguir (decisiones §29).
 - [ ] Virtualización: activar libvirt, permisos del usuario (grupo `libvirt`) y
       red por defecto de las VM; comprobar Podman sin root y Distrobox.
 - [ ] Ollama: activar o no su servicio, contexto (`OLLAMA_CONTEXT_LENGTH`) y
