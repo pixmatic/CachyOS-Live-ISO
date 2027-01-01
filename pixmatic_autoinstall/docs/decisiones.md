@@ -2431,3 +2431,17 @@ extensiones y los marcadores: aquí va solo lo que no sincroniza.
 - **Notificaciones**: ninguna web puede enviarlas ni pedir permiso, sin excepciones (a diferencia de Chromium, §40).
 - **Sin DNS seguro, telemetría, estudios ni IA.** Firefox cuenta el traductor como IA: se queda, pero sin ofrecerse solo.
 - **Probado** en Firefox 162 con un perfil temporal y `/etc` simulado. **Falta** en una instalación.
+
+## 44. `save-config`: guardar los dotfiles (2026-12-31)
+
+Pedido por el usuario. `save-config -m "mensaje" [--add fichero]...` lleva al repo de chezmoi los ficheros de `$HOME`
+que han cambiado y los nuevos de `--add` (ruta relativa a `~/`), y hace commit y push. Lo pone el instalador en
+`/usr/local/lib/pixmatic/save-config`, con enlace en `/usr/local/bin` (como §25).
+
+- **Solo lo modificado en `$HOME`**. Si lo que ha cambiado es el repo, `chezmoi re-add` sin argumentos lo desharía con la
+  versión antigua de `$HOME`. Si han cambiado los dos, se detiene.
+- **El commit incluye también lo editado directamente en el repo** de chezmoi, aunque no se haya aplicado.
+- **Sin secretos en claro**: `chezmoi re-add` solo avisa, así que antes se comprueba con `chezmoi add --dry-run
+  --secrets=error` (sin `--force`, que anula el error) y no se guarda nada. Los ya cifrados se vuelven a cifrar.
+- **Lo borrado en `$HOME` no se borra del repo**, y las plantillas no se actualizan: solo avisa.
+- Si falla el push, el commit queda hecho; al repetir la orden, se sube.

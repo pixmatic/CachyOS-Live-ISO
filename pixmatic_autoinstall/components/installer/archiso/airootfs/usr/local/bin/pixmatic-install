@@ -98,6 +98,8 @@ tpm_setup="/usr/local/share/pixmatic/tpm-setup"
 # Copia de ~/repos y ~/.claude en Google Drive, a mano (decisiones §34)
 sync_home="/usr/local/share/pixmatic/sync-home"
 build_iso="/usr/local/share/pixmatic/build-iso"
+# Commit y push de los dotfiles con chezmoi (decisiones §44)
+save_config="/usr/local/share/pixmatic/save-config"
 # Inicio de sesión en tty1 y lanzador de Hyprland (decisiones §37)
 session="/usr/local/share/pixmatic/session"
 # Configuración del primer arranque (decisiones §22): unidad, script y módulos
@@ -529,6 +531,9 @@ ln -sf -t "${mnt}/usr/local/bin" ../lib/pixmatic/sync-home
 # Construir y volcar la ISO desde el repo (decisiones §36)
 install -Dm755 "${build_iso}" "${mnt}/usr/local/lib/pixmatic/build-iso"
 ln -sf -t "${mnt}/usr/local/bin" ../lib/pixmatic/build-iso
+# Guardar los dotfiles en su repo (decisiones §44)
+install -Dm755 "${save_config}" "${mnt}/usr/local/lib/pixmatic/save-config"
+ln -sf -t "${mnt}/usr/local/bin" ../lib/pixmatic/save-config
 # Los activa el primer arranque (decisiones §37)
 install -Dm755 -t "${mnt}/usr/local/lib/pixmatic/session" "${session}"/{tty1,hyprland}
 # Con esta marca, el initramfs del pacstrap sirve para el primer arranque: deja

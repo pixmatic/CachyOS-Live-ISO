@@ -440,6 +440,8 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
       Probados a mano con Drive real; el módulo, en una instalación (2026-12-30): 6,5 GiB
       restaurados.
 - [x] También `~/.claude`, sin el login, y `~/.claude.json` (2026-12-30).
+- [ ] `save-config`: commit y push de los dotfiles (2026-12-31, decisiones §44). Probado con un `$HOME` y un
+      repo temporales. Falta en una instalación.
 - [x] `rclone.conf` en los dotfiles, cifrado (2026-12-30).
 
 ## Fase 6: restauración de la configuración

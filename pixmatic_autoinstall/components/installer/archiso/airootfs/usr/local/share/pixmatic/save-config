@@ -1,0 +1,92 @@
+#!/bin/bash
+#
+# Guarda en el repo de chezmoi los ficheros de $HOME que han cambiado, con un
+# commit y su push (decisiones §44).
+
+set -euo pipefail
+
+usage() {
+    cat <<USAGE
+Uso: save-config -m "mensaje" [--add fichero]...
+
+Lleva al repo de chezmoi los ficheros modificados, y hace commit y push.
+
+  -m mensaje     mensaje del commit (obligatorio)
+  --add fichero  añade un fichero nuevo; ruta relativa a ~/. Se puede repetir
+USAGE
+}
+
+die() { echo "save-config: $*" >&2; exit 1; }
+
+message=""
+new=()
+while (( $# )); do
+    case $1 in
+        -m)        (( $# >= 2 )) || die "falta el mensaje de -m"
+                   message=$2; shift 2 ;;
+        --add)     (( $# >= 2 )) || die "falta el fichero de --add"
+                   new+=("$2"); shift 2 ;;
+        -h|--help) usage; exit 0 ;;
+        *)         usage >&2; die "opción desconocida: $1" ;;
+    esac
+done
+[[ ${message} == *[![:space:]]* ]] || { usage >&2; die "falta -m con el mensaje del commit"; }
+(( EUID != 0 )) || die "ejecútalo sin sudo"
+
+src="$(chezmoi source-path)"
+[[ -d ${src}/.git ]] || die "${src} no es un repo de git"
+
+# chezmoi re-add solo avisa si ve un secreto, y esto acaba en GitHub. Sin --force:
+# con él, chezmoi add tampoco falla
+check_secrets() {
+    chezmoi add --dry-run --secrets=error -- "$1" > /dev/null \
+        || die "no se puede guardar $1 (si tiene un secreto, cífralo: chezmoi add --encrypt); no se ha guardado nada"
+}
+
+# --- Comprobaciones: hasta el final no se toca nada ---
+add=()
+for file in "${new[@]}"; do
+    # La shell puede haber expandido ya ~/
+    [[ ${file} == /* ]] || file="${HOME}/${file#\~/}"
+    [[ ${file} == "${HOME}"/* ]] || die "${file} no está en ${HOME}"
+    [[ -f ${file} ]] || die "${file} no existe o no es un fichero"
+    if chezmoi source-path "${file}" &> /dev/null; then
+        echo "Ya estaba en chezmoi: ${file}"
+        continue
+    fi
+    check_secrets "${file}"
+    add+=("${file}")
+done
+
+# Primera columna: ha cambiado en $HOME desde que lo escribió chezmoi. Sin ella,
+# lo que ha cambiado es el repo, y re-add lo desharía.
+modified=()
+status="$(chezmoi status --path-style=absolute)"
+while IFS= read -r line; do
+    [[ ${line} == [!\ ]M\ * ]] || continue
+    file="${line:3}"
+    [[ -f ${file} ]] || continue
+    saved="$(chezmoi state get --bucket=entryState --key="${file}" | jq -r '.contentsSHA256 // empty')"
+    target="$(chezmoi cat -- "${file}" | sha256sum)"
+    [[ ${saved} == "${target%% *}" ]] \
+        || die "${file} ha cambiado también en el repo; resuélvelo con chezmoi merge y chezmoi apply; no se ha guardado nada"
+    [[ $(chezmoi source-path "${file}") == *encrypted_* ]] || check_secrets "${file}"
+    modified+=("${file}")
+done <<< "${status}"
+
+# --- Guardar ---
+(( ${#add[@]} == 0 )) || chezmoi add --secrets=error -- "${add[@]}"
+(( ${#modified[@]} == 0 )) || chezmoi re-add -- "${modified[@]}"
+
+git -C "${src}" add -A
+if git -C "${src}" diff --cached --quiet; then
+    echo "No hay cambios que guardar."
+else
+    git -C "${src}" commit -m "${message}"
+fi
+# También si solo quedaba subir un commit anterior
+git -C "${src}" push || die "el commit está hecho, pero no se ha podido subir; repítelo con: chezmoi git push"
+
+# Borrados en $HOME, plantillas o cambios del repo sin aplicar
+pending="$(chezmoi status)"
+[[ -z ${pending} ]] || printf 'Sin guardar, revísalo con "chezmoi status":\n%s\n' "${pending}"
