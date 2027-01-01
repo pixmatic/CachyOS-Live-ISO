@@ -35,7 +35,10 @@ policy_json="$(jq -n '{ policies: {
         "browser.translations.automaticallyPopup": { Value: false, Status: "default" },
         # Pestañas verticales, que se expanden al pasar el ratón
         "sidebar.verticalTabs": { Value: true, Status: "default" },
-        "sidebar.visibility": { Value: "expand-on-hover", Status: "default" }
+        "sidebar.visibility": { Value: "expand-on-hover", Status: "default" },
+        # Para que Gesturefy importe los gestos al instalarse (módulo gestures). A cambio, los
+        # datos de las extensiones se quedan en el perfil al desinstalarlas.
+        "extensions.webextensions.keepStorageOnUninstall": { Value: true, Status: "default" }
     }
 } }')"
 

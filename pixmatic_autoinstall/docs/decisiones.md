@@ -2600,3 +2600,20 @@ La crea `raid-setup.sh` de `refind_boot`; el instalador no la abre, no la format
   sudo install -d /mnt/raid/backups
   sudo install -d -m700 -o 1000 -g 1000 /mnt/raid/backups/home   # sync-home --local (§34)
   ```
+
+## 47. Gestos del ratón en los navegadores (2027-01-01)
+
+Decisión del usuario: que Gesturefy (Firefox) y Cesturefy (Chromium) tengan sus gestos al instalarse, aunque lleguen después.
+
+- **Un solo fichero para los dos**, `~/.config/mouse-gestures.json` (chezmoi): la copia de seguridad de Gesturefy. El formato es
+  común. Si se cambia un gesto, hay que exportarlo otra vez.
+- **Módulo `82-gestures.sh`**, tras chezmoi. Solo escribe ficheros: no abre los navegadores ni usa la red.
+  - Chromium: el LevelDB de Cesturefy en el perfil, antes de que exista.
+  - Firefox: un perfil vacío y predeterminado, con los gestos en el formato antiguo (`browser-extension-data`), que Firefox importa al
+    instalar la extensión, y el permiso para reabrir pestañas.
+- **Excepción a §23, regla 4** (el usuario): no comprueba el resultado. Si algo cambia en los navegadores, salen los gestos de serie.
+- **`extensions.webextensions.keepStorageOnUninstall`**, por política (§41): sin él, Firefox no importa nada en una instalación nueva.
+  A cambio, los datos de las extensiones se quedan en el perfil al desinstalarlas.
+- **En Chromium, reabrir pestaña e ir arriba** necesitan permisos opcionales, que no se pueden conceder antes de instalar la
+  extensión. Descartado abrir Chromium en el primer arranque para ponerlos después.
+- **Probado** en perfiles temporales: los diez gestos en los dos. **Falta** en una instalación.
