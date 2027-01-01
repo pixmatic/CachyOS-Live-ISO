@@ -1884,7 +1884,7 @@ Televisor OLED 4K por HDMI 2.1. Desde el kernel 7.4, `amdgpu` trae FRL activado
 | HDR | `cm = "hdr"`, `cm_auto_hdr = 0` | Permanente, para que el televisor no cambie de modo a pantalla completa |
 | Luminancias | `min_luminance`, `max_luminance`, `max_avg_luminance` | El EDID no las trae, y Hyprland anunciaba 10 000 nits |
 | SDR en HDR | `cm_sdr_eotf = "srgb"`, `sdr_min_luminance = 0`, `sdr_max_luminance = 200` | Al principio se puso 2.2 porque se veía lavado, pero la causa era el rango RGB (§31). En HDR, el `sdr_eotf` del monitor no se usa |
-| VRR | `vrr = 2` (solo a pantalla completa) | Con `1`, los grises oscuros cambian al mover y parar el ratón |
+| VRR | `vrr = 3` (a pantalla completa, solo ventanas que se declaran juego o vídeo; desde 2027-01-01, antes `2`) | Con `1`, los grises oscuros cambian al mover y parar el ratón. Con `2`, entraba cualquier ventana, como qimgv (§45). Un juego que no se declare se queda sin VRR: haría falta una regla de ventana con `content` |
 | Escala | `1.6` | Tiene que dar píxeles enteros: 1.75 no vale en 4K |
 | XWayland | `force_zero_scaling = true` | Nítido, y los juegos ven 4K. Spotify, en Wayland nativo (`spotify-launcher.conf`) |
 
