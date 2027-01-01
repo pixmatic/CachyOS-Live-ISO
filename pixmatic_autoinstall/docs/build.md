@@ -42,7 +42,7 @@ se vuelve a ejecutar dentro y borra el contenedor al terminar.
   `build/` ya no se usa en el anfitrión.
 - **En el anfitrión** hacen falta `podman`, `jq`, `cryptsetup`, `libfido2`, los
   llaveros de CachyOS y `sbsigntools` (no con `-u`). `archiso` y `systemd-ukify`, no.
-  `sbsigntools` no está en `settings.jsonc`.
+  `sbsigntools` va en `extra_packages` de `settings.jsonc`.
 - Con repos x86-64-v3 (como `cli`), una CPU con x86-64-v3.
 
 ### Instalador en una partición interna

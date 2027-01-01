@@ -419,7 +419,8 @@
         // (Ctrl+Alt+F2), decisiones §7. playerctl: para diagnosticar los
         // reproductores; las teclas multimedia ya no lo usan (decisiones §33).
         // tpm2-tools: para diagnosticar el TPM (PCR, SRK, bloqueo por fallos).
-        "polkit", "playerctl", "tpm2-tools",
+        // nvme-cli: para consultar los discos NVMe (SMART, formato, firmware).
+        "polkit", "playerctl", "tpm2-tools", "nvme-cli",
 
         // Consola: directorios en árbol.
         "tree",
@@ -511,6 +512,10 @@
 
         // Contenedores.
         "podman", "podman-desktop", "podman-compose",
+
+        // Para construir esta ISO: build.sh comprueba la firma de la UKI en el
+        // anfitrión con sbverify (decisiones §36).
+        "sbsigntools",
 
         // Otras distribuciones en contenedores.
         "distrobox", "distroshelf"

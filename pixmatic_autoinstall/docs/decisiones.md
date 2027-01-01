@@ -2301,6 +2301,8 @@ trabajar dentro del contenedor. Uso y detalle en [build.md](build.md#contenedor-
 - **La UKI se firma en el anfitrión**: la clave no entra en el contenedor. `mkarchiso` deja la UKI en un
   directorio y espera a que aparezca firmada en otro, que solo puede leer. Se firma una copia que
   el contenedor no puede tocar.
+- **La firma también se comprueba en el anfitrión**, con `sbverify`: `sbsigntools` va en `extra_packages`
+  (el usuario, 2027-01-01). Hacerlo en un contenedor evitaría ese paquete, pero no ningún `sudo`.
 - **La llave se pide al principio** (el usuario, 2026-12-30), para no estar pendiente de la firma. A cambio, la
   clave `db` está en `/run`, legible solo por root, toda la build y no unos segundos. `secrets.luks` se
   cierra enseguida. Un proceso de root (`host-root.sh signer`) la borra al firmar, o si la build termina o se
