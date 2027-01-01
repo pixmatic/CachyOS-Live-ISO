@@ -86,6 +86,11 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       (2026-12-28, decisiones §27). Instalación limpia: 2026-12-30.
 - [x] Ventanas: escritorio nuevo para cada una, `SUPER+TAB`, mosaico sin huecos y bordes
       para OLED (2026-12-28, decisiones §28).
+- [ ] Ventana deformada (vista en Dolphin) al llevarla a otro escritorio arrastrándola con `SUPER`
+      y la rueda: fallo de Hyprland 0.57.2, que la deja como suspendida y no se redibuja.
+      Corregido en su rama principal (commit `1e251f28`, 2026-12-13): repetir la prueba con la
+      versión que siga a la 0.57.2. Hasta entonces, cambiar de escritorio y volver, o moverla
+      con `SUPER+SHIFT+número`.
 - [x] Con `quickshell`: lanzador en lugar del fondo, reloj, bandeja, notificaciones y vista
       de escritorios (2026-12-28, decisiones §29).
 - [x] Alacritty: colores, fuente, historial, copiar y pegar; y en fish, `Ctrl+X` y sin texto
