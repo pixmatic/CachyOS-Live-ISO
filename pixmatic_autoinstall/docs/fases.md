@@ -124,7 +124,7 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
   - [x] `override.conf` en los dotfiles (2027-01-02).
   - [ ] Probar en una build completa y en una instalación, también el bloqueo con él en marcha.
   - [ ] Visible con la pantalla bloqueada (decisiones §37): probarlo en el sistema instalado (el usuario).
-  - [ ] Publicar en waysaver la versión con `clock`, `pipes` y `bonsai` propios, y actualizar su receta (el usuario).
+  - [x] Versión de waysaver con `clock`, `pipes` y `bonsai` propios: `1.0.0-beta.3` (el usuario, 2027-01-02).
   - [ ] Configurarlo desde `desktop.conf` (más adelante, el usuario).
 - [x] Ajustes en `~/.config/desktop.conf`, también las aplicaciones predeterminadas (2026-12-31,
       decisiones §39). En los dotfiles.

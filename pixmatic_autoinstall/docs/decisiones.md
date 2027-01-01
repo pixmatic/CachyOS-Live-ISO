@@ -2660,8 +2660,7 @@ repo, los compila `build.sh`, van en la ISO y los instala el instalador.
   paquetes propios. La imagen del contenedor lleva `rust` y `dbus`.
 - **El instalador los instala con `pacman -U`** tras el `pacstrap`, como `pixmatic-auth` (§17), y antes de formatear comprueba que
   sus dependencias se pueden resolver. Las de los temas (WebKitGTK, VTE…) salen de los repos.
-- **`clock`, `pipes` y `bonsai`** ya no necesitan `tty-clock`, `pipes.sh` ni `cbonsai`, pero a partir de la versión que siga a la
-  `1.0.0-beta.2`. Con esa, el conjunto `set` los omite, porque ya no se instala ninguno de los tres.
+- **`clock`, `pipes` y `bonsai`** no necesitan otros programas desde la `1.0.0-beta.3`.
 - **Servicio de usuario**, que arranca con `graphical-session.target`. Lo habilita `30-services.sh` con `systemctl --global`, que
   solo escribe en `/etc/systemd/user` y no necesita una sesión abierta.
 - **Configuración, en chezmoi** (el usuario): el tiempo, la resolución, los FPS y el brillo, en
