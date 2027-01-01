@@ -1956,7 +1956,11 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
   argumento de `hl.dsp.global` que describe la wiki aún no existe en esa versión.
 - **Reloj, bandeja del sistema y ventanas abiertas**: arriba en el centro, arriba a la derecha
   y abajo en el centro. Solo se ven con el lanzador (el usuario): una barra fija marcaría el
-  OLED. Sin bandeja, las aplicaciones que se minimizan a ella quedaban invisibles. Para ir a
+  OLED. Sin bandeja, las aplicaciones que se minimizan a ella quedaban invisibles. La
+  derecha es solo para las aplicaciones; los botones propios (apagado, luz nocturna,
+  mezclador, red, Bluetooth, notificaciones y ajustes) van arriba a la izquierda (el usuario, 2026-12-31). Volumen, red,
+  Bluetooth y notificaciones se despliegan debajo de su icono, sin quitar el lanzador (`Panel.qml`, el
+  usuario, 2027-01-01); el mezclador con `SUPER+A` sigue saliendo en el centro. Para ir a
   una ventana se cambia antes de escritorio: Hyprland no la enfoca mientras el lanzador tiene
   el teclado.
 - **Vista de escritorios** (`SUPER+ALT`, `Overview.qml`): los que están en uso, con miniaturas en vivo
@@ -1969,7 +1973,7 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
   la derecha; caducan a los 6 s, salvo las críticas, o cuando pida la aplicación. El texto se
   muestra sin interpretar. Con un juego o un vídeo a pantalla completa ni se ven ni suenan, y
   esperan a que termine: por el tipo de contenido que declara la ventana, porque inhibe el reposo
-  o por su clase. Sin historial. Comportamiento elegido por el usuario (2026-12-31):
+  o por su clase. Comportamiento elegido por el usuario (2026-12-31):
   - Entran deslizándose por la derecha y, al cerrarse, se desvanecen en 250 ms. Una barra fina
     abajo, como en KDE, muestra el tiempo que les queda.
   - No se mueven de su sitio: cada una ocupa el primer hueco libre desde arriba. Hasta cinco; las
@@ -1983,17 +1987,47 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
     aplicación lo pide (`suppress-sound`), como el aviso de las capturas, que ya tienen su sonido. Se
     quita con `sonido` en `desktop.conf` (§39).
   - Probado, clics incluidos, en un Hyprland anidado; con un vídeo de mpv, no con un juego.
+  - **Historial y «no molestar»** (`NotificationHistory.qml`, el usuario, 2027-01-01), con la campana
+    del lanzador. Un punto azul si alguna ha caducado sin que se cerrara ni se pulsara. Con «no
+    molestar» solo salen las críticas; las demás van al historial. Las últimas 100, solo en memoria:
+    pueden llevar mensajes o códigos, así que no se escriben en disco y se pierden al salir. Fuera
+    las que la aplicación marca como pasajeras (`transient`), como el aviso de una captura.
+- **Bluetooth** (`BluetoothPanel.qml`, el usuario, 2027-01-01), con `Quickshell.Bluetooth` y sin
+  instalar nada: encender, buscar, emparejar, conectar, olvidar y batería. Al emparejar se marca como
+  de confianza, para que se conecte solo.
+  - No atiende códigos: Quickshell 0.3.2 no hace de agente de BlueZ. Valen mandos, auriculares y
+    ratones; un teclado o un móvil que lo exija, con `bluetoothctl`.
+  - Probada la búsqueda; **falta** emparejar y conectar un dispositivo.
+- **Rueda de ajustes** (el usuario, 2027-01-01): abre `desktop.conf` (§39) con la aplicación predeterminada.
 - **Volumen** (`VolumeOsd.qml`): una barra horizontal, centrada en la parte baja, que sale 1,5 s
   al cambiarlo o silenciarlo. También sobre juegos y vídeos; los clics la atraviesan.
 - **Mezclador** (`Mixer.qml`, el usuario, 2026-12-30), en lugar de `hyprpwcenter` y sin
   `pavucontrol`: volumen y silencio de las salidas, los micrófonos y cada aplicación con audio
-  abierto. Con `SUPER+A` o el altavoz del lanzador, arriba a la derecha. Con varias salidas (p. ej.
+  abierto. Con `SUPER+A` o el altavoz del lanzador, arriba a la izquierda. Con varias salidas (p. ej.
   auriculares USB), un clic en el nombre elige la que se usa, y las aplicaciones se pasan a ella.
   - Fuera: perfiles de la tarjeta (`wpctl set-profile`), llevar una sola aplicación a otra salida
     (`pw-metadata`), el grafo de conexiones y los micrófonos virtuales (`Audio/Source/Virtual`),
     que no aparecen.
   - Probado en el sistema instalado (el usuario, 2026-12-31) y, el cambio de salida, con salidas
     falsas en un PipeWire aparte. `hyprpwcenter` ya no se instala.
+- **Estado de la red** (`Network.qml` y `Net.qml`, el usuario, 2026-12-31): conexión, velocidad del
+  enlace, a qué está conectada (LLDP), direcciones, DNS y tráfico (bytes, paquetes, descartes y
+  errores) de cada tarjeta física. No configura nada. Con el icono de red del lanzador, que
+  cambia si no hay conexión.
+  - Los datos son de `networkctl --json` (systemd-networkd), `ip -s` y `/sys/class/net`, cada segundo
+    con la ventana abierta y cada 5 s con el lanzador a la vista. El módulo `Quickshell.Networking`
+    (0.3.2) solo habla con NetworkManager, que no se instala (§8).
+  - Botón para desconectar y conectar (el usuario, 2027-01-01): `networkctl down` y `up`. Lo autoriza
+    polkit (`org.freedesktop.network1.manage-links`, `auth_admin_keep`), sin regla propia: pide el PIN
+    o la llave.
+  - **Incidencias** (el usuario, 2027-01-01): un «!» amarillo en el icono, con el motivo en la ventana.
+    Enlace por debajo de `velocidad_minima` (`[red]` en `desktop.conf`, §39; 1000 Mb/s) o semidúplex;
+    sin IP, puerta de enlace o DNS; y sin salida a internet. Los paquetes descartados no cuentan: los
+    hay con la red bien.
+  - La salida a internet se comprueba con `http://ping.archlinux.org/nm-check.txt`, la página que Arch
+    configura en NetworkManager para lo mismo: cada 60 s, solo con el lanzador o la ventana a la vista,
+    y con dos fallos seguidos (10 s entre ellos) antes de avisar. Solo si falla se prueba el router
+    (`ping`) y el DNS, para decir cuál es.
 - **Capturas de pantalla** (`Screenshot.qml`, el usuario, 2026-12-31), en lugar de `hyprshot`, que
   no tiene sonido, destello ni el nombre de la aplicación. Sin el cursor, con destello y sonido.
   - `Impr Pant`: una región, con la pantalla congelada y su tamaño en píxeles a la vista (también
@@ -2325,7 +2359,7 @@ escritorio (§28), equivale casi siempre a un filtro por aplicación.
 ## 39. Ajustes del escritorio en un solo fichero (2026-12-31)
 
 Decisión del usuario: `~/.config/desktop.conf` (chezmoi), con lo que se cambia a menudo y estaba repartido por
-varios ficheros: pantalla, bloqueo, luz nocturna, capturas, notificaciones, ventanas y aplicaciones. La
+varios ficheros: pantalla, bloqueo, luz nocturna, capturas, notificaciones, red, ventanas y aplicaciones. La
 sección del salvapantallas no tiene efecto hasta instalar waysaver.
 
 - **Formato TOML**, aunque se llame `.conf` (el usuario), porque lo leen Quickshell (`Settings.qml`) y Hyprland (`hyprland.lua`), admite comentarios y se escribe a

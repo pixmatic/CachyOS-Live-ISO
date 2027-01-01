@@ -97,6 +97,13 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       §29). En los dotfiles. Probado en el sistema instalado (el usuario).
 - [x] Mezclador con Quickshell, sin `hyprpwcenter` (2026-12-31, decisiones §29). En los
       dotfiles. Probado en el sistema instalado (el usuario).
+- [ ] Estado de la red con Quickshell, sin NetworkManager (2026-12-31, decisiones §29). En los
+      dotfiles. Falta que lo pruebe el usuario.
+- [ ] Historial de notificaciones, «no molestar», Bluetooth y botón de ajustes en el lanzador
+      (2027-01-01, decisiones §29). En los dotfiles. Falta que lo pruebe el usuario, y emparejar un
+      dispositivo.
+- [ ] Ventana de estado del sistema en el lanzador: temperaturas, uso, memoria, discos y
+      ventiladores (más adelante, el usuario).
 - [x] Capturas con Quickshell, sin `hyprshot` (2026-12-31, decisiones §29). En los dotfiles.
 - [ ] Capturas: repetir la prueba de HDR con la versión de Hyprland que siga a la 0.57.2
       (decisiones §29).
