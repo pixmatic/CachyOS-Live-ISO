@@ -2447,6 +2447,11 @@ Decisiones del usuario.
   clave fija y conocida: en reposo las protege el LUKS2. Fijado, para que instalar uno para otro programa no cambie el de Chromium.
 - **uBlock Origin Lite, sin filtrar por defecto**: solo en las webs donde el usuario lo active, desde su botón. Por política
   (`3rdparty`, `defaultFiltering: none`), que se vuelve a aplicar al abrir; las webs activadas se conservan. Probado.
+- **Gestos y menú contextual** (2027-01-01): en Linux, Chromium abre el menú al pulsar el botón derecho, y Cesturefy lo anula
+  salvo con doble clic. En chezmoi: `--blink-settings=showContextMenuOnMouseUp=true`, que lo abre al soltar, y una extensión
+  propia sin empaquetar (`~/.local/share/chromium-extensions/gesture-menu`), que lo anula tras un gesto. Es un ajuste interno:
+  puede desaparecer al actualizar. Descartados un script de Tampermonkey (exige un permiso a mano) e instalarla por
+  política (exige una clave de firma). Probado por el usuario en el sistema instalado (2027-01-01).
 - **A mano, una vez**: en Tampermonkey, activar «Permitir secuencias de comandos de usuario»; iniciar sesión en
   Bitwarden y Checker Plus.
 - **Al instalarse abren seis pestañas de bienvenida.** `DoNotOpenWebsiteOnInstall`, la política de Checker Plus
