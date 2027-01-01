@@ -2055,8 +2055,9 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
 - **Portapapeles** (`Clipboard.qml` y `clipboard-read.sh`, el usuario, 2027-01-01): al copiar o cortar
   suena un clic (`button-pressed`, de `ocean-sound-theme`) y lo copiado sale 1,5 s, centrado y
   al 40 % de la altura. Se ajusta en `[portapapeles]` de `desktop.conf` (§39).
-  - Texto: la ventana se adapta a él, hasta 1920×1080 píxeles reales; solo entonces se parten las líneas, y
-    acaba en «…» si no cabe. La letra, la de Alacritty, es más grande cuanto más corto el texto.
+  - Texto: la ventana se adapta a él, hasta 1920×1080 píxeles reales, y acaba en «…» si no cabe. La
+    letra, la de Alacritty, es más grande cuanto más corto el texto. Una línea larga primero ensancha la
+    ventana, luego reduce la letra (hasta 13 px) y solo entonces se parte.
   - Texto con formato (`text/html`): con sus colores, listas y tablas, hasta donde llega el HTML de Qt. Sin
     imágenes, para no pedirlas a internet.
   - Lo demás, en 600×400: imágenes, ajustadas a la ventana y al 200 % como mucho; ficheros, con icono o
