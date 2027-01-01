@@ -1,5 +1,8 @@
 # Paquetes propios (pixmatic_autoinstall/packages/<nombre>/) que build.sh
 # compila y deja en /usr/local/share/pixmatic/packages/ del live. No se instalan
 # en el live: pixmatic-install los instala en el sistema con pacman -U.
+# Con "=ruta", la receta es de otro proyecto (relativa a la raíz del repo).
 pixmatic-auth
 pixmatic-certs
+# Salvapantallas (decisiones §48): da también waysaver-themes
+waysaver=../waysaver/packaging/aur

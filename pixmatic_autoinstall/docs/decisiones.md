@@ -546,8 +546,8 @@ añade estos repos.
     (red de las VM). Contenedores: `podman`, `podman-desktop` y
     `podman-compose`; `distrobox` con `distroshelf`. Rust: `rustup` (2027-01-01), que
     sustituye al paquete `rust`; el módulo `86-rustup.sh` del primer arranque ejecuta
-    `rustup default stable` como el usuario. Para los salvapantallas (2027-01-01): `foot`,
-    `figlet`, `cmatrix`, `python-pygame`, `tty-clock`, `asciiquarium`,
+    `rustup default stable` como el usuario. Para los salvapantallas (2027-01-01):
+    `figlet`, `cmatrix`, `asciiquarium` (`foot`, `python-pygame` y `tty-clock`, quitados el 2027-01-02),
     `cargo-hack`, `labwc` y `wtype`. Además, `gaming_packages` a `true`.
   - **Grupo *Hyprland ecosystem*** (2026-12-27, decisión del usuario): segunda
     excepción a replicar Calamares, con las utilidades del ecosistema. A
@@ -2381,9 +2381,18 @@ polkit (§17). Protege de quien pasa por delante; con el equipo apagado, protege
   había vuelto y `amdgpu` no registró ningún error. Sin causa clara: el enlace FRL a 40 Gbps (cable sin
   certificar o driver) es lo más probable. Repetir con el cable certificado.
 - **No se apaga solo** (el usuario): de cuidar la OLED se ocupa el salvapantallas.
-- **Salvapantallas** (waysaver, sin instalar aún): bloqueado se ve una copia en vivo de la ventana de su tema, y
-  al volver, negro y el PIN, nunca el escritorio. Sus tiempos son independientes. Se detecta por su capa
-  (`waysaver`), sin cambiar nada en él. El tema `blur` seguiría mostrando el escritorio desenfocado.
+- **Salvapantallas** (waysaver, §48; rehecho el 2027-01-02, cuando sus temas pasaron de ventanas a capas): se sigue viendo si salta
+  el bloqueo, y salta también con la pantalla bloqueada, las veces que haga falta. Hyprland pinta la capa del tema
+  (`waysaver-theme`) encima del bloqueo, con la regla `above_lock = 1` de `hyprland.lua`: sin teclas ni clics, y el escritorio
+  sigue oculto. Un tema transparente se ve sobre negro.
+  - Las teclas y el ratón (también moverlo, desde que waysaver va sin `--ignore-mouse`) llegan a `Lock.qml`, que reinicia `waysaver.service` para quitarlo y mostrar el PIN. También al
+    suspender, antes de dejar que el equipo se duerma: si no, taparía el negro.
+  - **La regla y `Lock.qml` van juntos**: con la regla y el `Lock.qml` anterior, el tema taparía el PIN.
+  - Un tema que abra una ventana propia, en vez de usar la capa, no se ve: negro. Los de `waysaver-themes` usan la capa.
+  - El tema `blur`, que no entra en el conjunto `set`, mostraría bloqueado la captura desenfocada del escritorio.
+  - Descartado `misc:session_lock_xray`, que pinta todo lo que hay debajo: el escritorio se vería al fallar un tema.
+  - Probado en un Hyprland anidado, sin PAM y con `matrix`, `matrix-live` y `set`: en los dos órdenes, repetido, y al suspender
+    y reanudar (simulado). Falta en el sistema instalado.
 - **Inicio de sesión automático, una vez por arranque** (el usuario): se entra sin PIN porque se acaba de poner
   para abrir el disco. Después, tty1 lo pide: `session/tty1` deja una marca de root en `/run`. Sirve también para
   `SUPER+M`, que antes dejaba una consola abierta. Descartado guardar una clave en memoria: la marca no
@@ -2420,8 +2429,8 @@ escritorio (§28), equivale casi siempre a un filtro por aplicación.
 ## 39. Ajustes del escritorio en un solo fichero (2026-12-31)
 
 Decisión del usuario: `~/.config/desktop.conf` (chezmoi), con lo que se cambia a menudo y estaba repartido por
-varios ficheros: pantalla, bloqueo, luz nocturna, capturas, notificaciones, portapapeles, red, ventanas y aplicaciones. La
-sección del salvapantallas no tiene efecto hasta instalar waysaver.
+varios ficheros: pantalla, bloqueo, luz nocturna, capturas, notificaciones, portapapeles, red, ventanas y aplicaciones. El
+salvapantallas se configura aparte (§48).
 
 - **Formato TOML**, aunque se llame `.conf` (el usuario), porque lo leen Quickshell (`Settings.qml`) y Hyprland (`hyprland.lua`), admite comentarios y se escribe a
   mano. Cada uno lleva su lector, solo de la parte sencilla: secciones, textos, números, `true`/`false` y listas
@@ -2637,3 +2646,27 @@ Decisión del usuario: que Gesturefy (Firefox) y Cesturefy (Chromium) tengan sus
 - **En Chromium, reabrir pestaña e ir arriba** necesitan permisos opcionales, que no se pueden conceder antes de instalar la
   extensión. Descartado abrir Chromium en el primer arranque para ponerlos después.
 - **Probado** en perfiles temporales: los diez gestos en los dos. **Falta** en una instalación.
+
+## 48. Salvapantallas: waysaver (2027-01-02)
+
+Decisión del usuario. `waysaver` y `waysaver-themes`, del proyecto `~/repos/waysaver`. Como aún no están en el AUR ni en ningún
+repo, los compila `build.sh`, van en la ISO y los instala el instalador.
+
+- **La receta es la del propio proyecto** (`packaging/aur`), leída en cada build: `waysaver=../waysaver/packaging/aur` en
+  `packages.local`. Sin copia aquí, que quedaría atrás. Da los dos paquetes.
+- **Se compila la versión publicada que diga la receta**, que baja de GitHub con su suma, no el árbol de trabajo: los cambios de
+  `~/repos/waysaver` no llegan a la ISO hasta publicar una versión y actualizar la receta. La build necesita ese clon.
+- **Para x86-64-v3**: el `makepkg.conf` de CachyOS compila para la CPU que construye. `build.sh` lo cambia para todos los
+  paquetes propios. La imagen del contenedor lleva `rust` y `dbus`.
+- **El instalador los instala con `pacman -U`** tras el `pacstrap`, como `pixmatic-auth` (§17), y antes de formatear comprueba que
+  sus dependencias se pueden resolver. Las de los temas (WebKitGTK, VTE…) salen de los repos.
+- **`clock`, `pipes` y `bonsai`** ya no necesitan `tty-clock`, `pipes.sh` ni `cbonsai`, pero a partir de la versión que siga a la
+  `1.0.0-beta.2`. Con esa, el conjunto `set` los omite, porque ya no se instala ninguno de los tres.
+- **Servicio de usuario**, que arranca con `graphical-session.target`. Lo habilita `30-services.sh` con `systemctl --global`, que
+  solo escribe en `/etc/systemd/user` y no necesita una sesión abierta.
+- **Configuración, en chezmoi** (el usuario): el tiempo, la resolución, los FPS y el brillo, en
+  `~/.config/systemd/user/waysaver.service.d/override.conf` (sin `--ignore-mouse`: mover el ratón lo quita), y el conjunto de temas, en `~/.config/waysaver/sets/set.toml`. Sin
+  el primero valen los del paquete: 120 s, 1080 y 30 FPS.
+- **Fuera de `desktop.conf` (§39)**, por ahora: el usuario quitó su sección `[salvapantallas]`, que no tenía efecto.
+- **Probado** (2027-01-02): compilación en el contenedor de build, dependencias contra los repos, e instalación de los dos y
+  activación del servicio en un contenedor. **Falta** en una build completa y en una instalación.

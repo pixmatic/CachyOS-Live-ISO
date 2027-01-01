@@ -84,6 +84,8 @@ auth_pkg="/usr/local/share/pixmatic/packages/pixmatic-auth.pkg.tar.zst"
 # Paquete propio para usar los certificados personales en los navegadores
 # (decisiones §35): solo se instala si hay alguno
 certs_pkg="/usr/local/share/pixmatic/packages/pixmatic-certs.pkg.tar.zst"
+# Salvapantallas y sus temas (decisiones §48), que tampoco están en ningún repo
+saver_pkgs=(/usr/local/share/pixmatic/packages/waysaver{,-themes}.pkg.tar.zst)
 # Hook de mkinitcpio que firma la UKI con la db propia (decisiones §18)
 sign_hook="/usr/local/share/pixmatic/secureboot-sign"
 # Desbloqueo de la raíz con PIN o llave FIDO2 en el initramfs (decisiones §19):
@@ -298,6 +300,9 @@ aur_install() {  # <pkgbase>
 [[ -d /sys/firmware/efi ]] || die "UEFI only"
 [[ -r ${auth_pkg} ]] || die "missing ${auth_pkg}"
 [[ -r ${certs_pkg} ]] || die "missing ${certs_pkg}"
+for pkg in "${saver_pkgs[@]}"; do
+    [[ -r ${pkg} ]] || die "missing ${pkg}"
+done
 [[ -r ${sign_hook} ]] || die "missing ${sign_hook}"
 [[ -r ${unlock} && -r ${unlock}.install ]] || die "missing ${unlock} or its .install"
 [[ -r ${splash_theme}/pixmatic.plymouth && -r ${splash_theme}/pixmatic.script ]] || die "missing ${splash_theme}"
@@ -458,7 +463,7 @@ fi
 resolved=" $(tr '\n' ' ' <<< "${resolved}") "
 # Los paquetes propios, contra los mismos repos: si piden una versión de biblioteca
 # que ya no está (build antigua), se sabe antes de formatear
-own_pkgs=("${auth_pkg}")
+own_pkgs=("${auth_pkg}" "${saver_pkgs[@]}")
 (( ${#certs[@]} == 0 )) || own_pkgs+=("${certs_pkg}")
 if ! auth_check="$(pacman --config "${pacconf}" --dbpath "${work}/db" -U --print "${own_pkgs[@]}")"; then
     printf '%s\n' "${auth_check}" >&2
@@ -706,6 +711,16 @@ if (( ${#certs[@]} > 0 )); then
     install -Dm644 "${certs_pkg}" "${mnt}/var/cache/pacman/pkg/${certs_pkg##*/}"
     in_target pacman -U --noconfirm "/var/cache/pacman/pkg/${certs_pkg##*/}"
 fi
+# Salvapantallas (decisiones §48): las dependencias de los temas salen de los repos.
+# Lo habilita el primer arranque
+install -Dm644 -t "${mnt}/var/cache/pacman/pkg" "${saver_pkgs[@]}"
+for attempt in 1 2 3; do
+    in_target pacman -U --noconfirm "${saver_pkgs[@]/#*\//\/var\/cache\/pacman\/pkg\/}" && break
+    (( attempt < 3 )) || die "could not install waysaver"
+    echo "waysaver failed, retrying (${attempt}/3)"
+done
+# Los temas los copia ahí el scriptlet del paquete, cuyos fallos pacman no cuenta
+[[ -s ${mnt}/etc/waysaver/sets/set.toml ]] || die "waysaver-themes has not installed its themes in /etc"
 # system-auth (pambase), que incluyen sudo, login, polkit y hyprlock: solo se
 # cambia el bloque auth. Sin pam_unix (no hay contraseñas) ni pam_faillock (los
 # intentos los limitan el servicio, el TPM y las llaves).

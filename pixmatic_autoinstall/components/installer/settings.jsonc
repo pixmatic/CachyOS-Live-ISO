@@ -492,11 +492,10 @@
         // Música: descarga Spotify en el $HOME al abrirlo por primera vez.
         "spotify-launcher",
 
-        // Salvapantallas: lo que usan sus temas (un terminal, textos grandes,
-        // Matrix, pygame, reloj y acuario). Para desarrollarlos: cargo-hack,
-        // labwc (compositor de Wayland) y wtype (simula el teclado).
-        "foot", "figlet", "cmatrix", "python-pygame", "tty-clock", "asciiquarium",
-        "cargo-hack", "labwc", "wtype",
+        // Salvapantallas (waysaver, decisiones §48): lo que usan sus temas marquee,
+        // jumpclock, matrix y aquarium. Para desarrollarlos: cargo-hack, labwc
+        // (compositor de Wayland) y wtype (simula el teclado).
+        "figlet", "cmatrix", "asciiquarium", "cargo-hack", "labwc", "wtype",
 
         // Nube: insync (de [chaotic-aur]) y rclone, de consola.
         "insync", "rclone",

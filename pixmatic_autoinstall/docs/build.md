@@ -36,7 +36,8 @@ se vuelve a ejecutar dentro y borra el contenedor al terminar.
   compilarse, se añade ahí. `mkinitcpio-archiso` no hace falta, aunque lo pida el
   README de upstream: se usa en el chroot de la ISO.
 - **El contenedor solo ve**, en solo lectura, los scripts, `archiso/`, `components/`,
-  `packages/`, el perfil y los ficheros de `secureboot.list` (`secrets.luks`, cifrado).
+  `packages/`, el perfil, las recetas de otros proyectos (`packages.local`) y los ficheros de
+  `secureboot.list` (`secrets.luks`, cifrado).
   Escribe en `out/pixmatic/`.
 - **El árbol de trabajo se borra con el contenedor**: `-c` y `-w` ya no cambian nada.
   `build/` ya no se usa en el anfitrión.
@@ -94,7 +95,7 @@ para que una errata no se ignore en silencio:
 | `packages.x86_64` | lista de paquetes base, en lugar del `packages_desktop.x86_64` de upstream. Solo en una capa |
 | `packages.remove` | paquetes que se quitan de la lista; falla si alguno no está (errata o cambio de la lista base no seguido) |
 | `packages.add` | paquetes que se añaden; los que ya estén no se repiten (dos capas pueden necesitar el mismo) |
-| `packages.local` | paquetes propios (`packages/<nombre>/`) que se compilan y se dejan en el live, en `/usr/local/share/pixmatic/packages/<nombre>.pkg.tar.zst`, sin instalarlos |
+| `packages.local` | paquetes propios que se compilan y se dejan en el live, en `/usr/local/share/pixmatic/packages/<paquete>.pkg.tar.zst`, sin instalarlos. `nombre`: receta en `packages/<nombre>/`. `nombre=ruta`: receta de otro proyecto, con la ruta relativa a la raíz del repo (`waysaver=../waysaver/packaging/aur`). Una receta puede dar varios paquetes |
 | `secureboot.list` | ficheros del directorio de secretos (`-k`; por defecto, `pixmatic_autoinstall/secrets/`, ignorado por Git) que se copian al live, en `/usr/local/share/pixmatic/secureboot/`. No admite `kek*` ni `*.key` |
 | `profiledef.append.sh` | se añade al final de `profiledef.sh`, en el orden de las capas |
 | `settings.jsonc` | configuración de `pixmatic-install`: se usa el de la **última** capa que lo tenga, entero (no se mezclan: se perderían los comentarios) |
@@ -161,8 +162,8 @@ Es un **envoltorio de `buildiso.sh`**. Dentro del contenedor:
    `packages.add` de todas las capas. Lo copia también sobre
    `packages_desktop.x86_64`, porque el `prepare_profile()` de upstream copia
    ese fichero sobre `packages.x86_64`. Después compila los paquetes de los
-   `packages.local` con `makepkg`, como el dueño del repo (`makepkg` no admite
-   root) y en un directorio temporal. Sus dependencias van en la imagen del contenedor.
+   `packages.local` con `makepkg`, como el dueño de la receta (`makepkg` no admite
+   root) y en un directorio temporal, para x86-64-v3 y no para la CPU que construye. Sus dependencias van en la imagen del contenedor.
    Copia los ficheros de los `secureboot.list`; se comprueban también antes de
    empezar, para no fallar a mitad.
 4. Añade los `profiledef.append.sh` de las capas al final de la copia de

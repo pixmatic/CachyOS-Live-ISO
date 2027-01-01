@@ -12,8 +12,9 @@
 #   3. genera la lista de paquetes: el packages.x86_64 de la capa que lo
 #      tenga (si ninguna, el packages_desktop.x86_64 de upstream) con los
 #      packages.remove y packages.add de todas las capas
-#      y compila los paquetes propios (packages/<nombre>/) que listen los
-#      packages.local de las capas, en /usr/local/share/pixmatic/packages/
+#      y compila los paquetes propios que listen los packages.local de las
+#      capas (packages/<nombre>/, o la receta de otro proyecto), en
+#      /usr/local/share/pixmatic/packages/
 #      y copia los ficheros de secretos de los secureboot.list,
 #      en /usr/local/share/pixmatic/secureboot/
 #   4. añade los profiledef.append.sh de las capas al final de profiledef.sh
@@ -178,6 +179,33 @@ for layer in "${layers[@]}"; do
     fi
 done
 
+# Paquetes propios (packages.local): "nombre", con la receta en
+# packages/<nombre>/, o "nombre=ruta", con la de otro proyecto (ruta relativa a
+# la raíz del repo). El contenedor solo ve esa receta, montada en recipes_run.
+recipes_run="/run/pixmatic/recipes"
+local_pkgs=()
+external_pkgs=()
+declare -A local_recipes=()
+for layer in "${layers[@]}"; do
+    [[ -f "${layer}/packages.local" ]] || continue
+    while read -r entry; do
+        pkg="${entry%%=*}"
+        valid_name "${pkg}" || die "Invalid local package name [%s]" "${pkg}"
+        [[ -z "${local_recipes[${pkg}]}" ]] || die "Local package listed twice: [%s]" "${pkg}"
+        if [[ "${entry}" != *=* ]]; then
+            recipe="${pix_dir}/packages/${pkg}"
+        elif [[ -n "${PIXMATIC_CONTAINER}" ]]; then
+            recipe="${recipes_run}/${pkg}"
+        else
+            recipe="${src_dir}/${entry#*=}"
+            external_pkgs+=("${pkg}")
+        fi
+        [[ -f "${recipe}/PKGBUILD" ]] || die "Local package not found: [%s]" "${recipe}/PKGBUILD"
+        local_pkgs+=("${pkg}")
+        local_recipes[${pkg}]="$(realpath "${recipe}")"
+    done < <(list_entries "${layer}/packages.local")
+done
+
 # Secretos y certificado de Secure Boot (secureboot.list de las capas): se
 # comprueban antes de construir.
 secureboot_files=()
@@ -305,6 +333,9 @@ run_in_container() {
             "${pix_dir}"/{components,packages} "${profile_dir}"; do
         mounts+=(-v "${path}:/repo/${path#"${src_dir}/"}:ro")
     done
+    for path in "${external_pkgs[@]}"; do
+        mounts+=(-v "${local_recipes[${path}]}:${recipes_run}/${path}:ro")
+    done
     args=(-P "${pix_profile}")
     (( pix_sign )) || args+=(-u)
     if (( ${#secureboot_files[@]} )); then
@@ -419,32 +450,48 @@ done
 cp "${packages}" "${tree_dir}/archiso/packages_desktop.x86_64"
 
 # 3b. Paquetes propios. makepkg se niega a ejecutarse como root: los compila el
-# dueño del repo, en un directorio temporal. Van a la ISO con nombre fijo, para
+# dueño de la receta, en un directorio temporal. Van a la ISO con nombre fijo, para
 # que el instalador los instale con pacman -U.
-build_local_package() {  # <nombre>
-    local name="$1" owner tmp built
-    [[ -f "${pix_dir}/packages/${name}/PKGBUILD" ]] || die "Local package not found: [%s]" "packages/${name}"
-    owner="$(stat -c %U "${pix_dir}/packages/${name}")"
-    [[ "${owner}" != root ]] || die "%s belongs to root: makepkg needs a regular user" "packages/${name}"
+build_local_package() {  # <nombre> <directorio de la receta>
+    local name="$1" recipe="$2" owner tmp file pkg built=()
+    owner="$(stat -c %U "${recipe}")"
+    [[ "${owner}" != root ]] || die "%s belongs to root: makepkg needs a regular user" "${recipe}"
     tmp="$(mktemp -d)"
+    # El makepkg.conf de CachyOS compila para la CPU que construye; la ISO se
+    # instala en otro equipo
+    cat > "${tmp}/makepkg.conf" <<'EOF'
+source /etc/makepkg.conf
+for _conf in /etc/makepkg.conf.d/*.conf; do
+    [[ ! -r "${_conf}" ]] || source "${_conf}"
+done
+unset _conf
+CFLAGS="${CFLAGS/-march=native/-march=x86-64-v3}"
+CXXFLAGS="${CXXFLAGS/-march=native/-march=x86-64-v3}"
+RUSTFLAGS="${RUSTFLAGS/target-cpu=native/target-cpu=x86-64-v3}"
+EOF
+    chmod 644 "${tmp}/makepkg.conf"
     chown "${owner}:" "${tmp}"
     msg2 "Building local package [${name}]"
-    if ! (cd "${pix_dir}/packages/${name}" && runuser -u "${owner}" -- env BUILDDIR="${tmp}/build" \
-            PKGDEST="${tmp}" SRCDEST="${tmp}" LOGDEST="${tmp}" PKGEXT=.pkg.tar.zst makepkg -f --noconfirm); then
+    # HOME: cargo guarda ahí lo que descarga, y runuser deja el de root
+    if ! (cd "${recipe}" && runuser -u "${owner}" -- env HOME="${tmp}" BUILDDIR="${tmp}/build" \
+            PKGDEST="${tmp}" SRCDEST="${tmp}" LOGDEST="${tmp}" PKGEXT=.pkg.tar.zst \
+            makepkg --config "${tmp}/makepkg.conf" -f --noconfirm); then
         rm -rf "${tmp}"
         die "makepkg failed for %s" "${name}"
     fi
-    built=("${tmp}/${name}"-[0-9]*.pkg.tar.zst)
-    [[ ${#built[@]} -eq 1 && -f "${built[0]}" ]] || die "Expected one package file for %s" "${name}"
-    install -Dm644 "${built[0]}" "${tree_dir}/archiso/airootfs/usr/local/share/pixmatic/packages/${name}.pkg.tar.zst"
+    # Una receta puede dar varios paquetes: cada fichero lleva el nombre del suyo
+    for file in "${tmp}"/*.pkg.tar.zst; do
+        pkg="${file##*/}"
+        pkg="${pkg%-*-*-*}"   # sin versión, revisión ni arquitectura
+        [[ -f "${file}" && "${pkg}" != *-debug ]] || continue
+        install -Dm644 "${file}" "${tree_dir}/archiso/airootfs/usr/local/share/pixmatic/packages/${pkg}.pkg.tar.zst"
+        built+=("${pkg}")
+    done
+    [[ " ${built[*]} " == *" ${name} "* ]] || die "makepkg did not build %s" "${name}"
     rm -rf "${tmp}"
 }
-for layer in "${layers[@]}"; do
-    [[ -f "${layer}/packages.local" ]] || continue
-    while read -r pkg; do
-        valid_name "${pkg}" || die "Invalid local package name [%s]" "${pkg}"
-        build_local_package "${pkg}"
-    done < <(list_entries "${layer}/packages.local")
+for pkg in "${local_pkgs[@]}"; do
+    build_local_package "${pkg}" "${local_recipes[${pkg}]}"
 done
 
 # 3c. Secretos y certificado de Secure Boot

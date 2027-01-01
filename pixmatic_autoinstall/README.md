@@ -74,6 +74,8 @@ perfil vacío produce la ISO oficial de escritorio. Detalle en
   LUKS2 (servicio, módulo PAM y `test.sh`; `docs/decisiones.md` §17).
 - `packages/pixmatic-certs/` — paquete propio: certificados personales en Chromium y
   Firefox, con cada uso autorizado por polkit (`docs/decisiones.md` §35).
+- El salvapantallas `waysaver` se compila con la receta de su propio proyecto, `../waysaver`
+  (`docs/decisiones.md` §48).
 - `profiles/*-local/` — perfiles privados (ignorados por git).
 - `docs/` — auditorías de los instaladores oficiales, comparaciones,
   decisiones y el protocolo de sincronización con upstream (índice en

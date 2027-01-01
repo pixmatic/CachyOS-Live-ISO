@@ -11,6 +11,7 @@ RUN cp /run/host-keyrings/cachyos* /usr/share/pacman/keyrings/ \
     && pacman -Syu --noconfirm --needed cachyos/pacman \
         archiso systemd-ukify sbsigntools base-devel git jq curl openssl mkinitcpio \
         cryptsetup libfido2 tpm2-tss json-c pam polkit p11-kit grub \
+        rust dbus \
     && rm -rf /var/cache/pacman/pkg/*
 
 # Dueño del repo dentro del contenedor (--userns=keep-id): ejecuta makepkg

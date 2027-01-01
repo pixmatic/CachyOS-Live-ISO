@@ -119,7 +119,13 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
 - [ ] Inicio de sesión automático una sola vez por arranque: probarlo en una instalación, también
       `SUPER+M` (decisiones §37).
 - [ ] Señal HDMI perdida al reanudar, una vez: repetir con el cable certificado (decisiones §37).
-- [ ] Bloqueo con el salvapantallas de verdad (`~/repos/waysaver`), cuando se instale.
+- [ ] Salvapantallas `waysaver`, compilado en la build e instalado con sus temas (2027-01-02, decisiones §48).
+  - [x] Compilación en el contenedor, dependencias, instalación y servicio, probados por separado.
+  - [x] `override.conf` en los dotfiles (2027-01-02).
+  - [ ] Probar en una build completa y en una instalación, también el bloqueo con él en marcha.
+  - [ ] Visible con la pantalla bloqueada (decisiones §37): probarlo en el sistema instalado (el usuario).
+  - [ ] Publicar en waysaver la versión con `clock`, `pipes` y `bonsai` propios, y actualizar su receta (el usuario).
+  - [ ] Configurarlo desde `desktop.conf` (más adelante, el usuario).
 - [x] Ajustes en `~/.config/desktop.conf`, también las aplicaciones predeterminadas (2026-12-31,
       decisiones §39). En los dotfiles.
 - [ ] Probar en la tele a cambiar de modo y a quitar el HDR desde `desktop.conf`.
