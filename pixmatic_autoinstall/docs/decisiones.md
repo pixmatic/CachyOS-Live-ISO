@@ -2493,3 +2493,28 @@ que han cambiado y los nuevos de `--add` (ruta relativa a `~/`), y hace commit y
   --secrets=error` (sin `--force`, que anula el error) y no se guarda nada. Los ya cifrados se vuelven a cifrar.
 - **Lo borrado en `$HOME` no se borra del repo**, y las plantillas no se actualizan: solo avisa.
 - Si falla el push, el commit queda hecho; al repetir la orden, se sube.
+
+## 45. qimgv (2027-01-01)
+
+Visor predeterminado para todas las imágenes (`image/*` en `desktop.conf`, §39), salvo DjVu, que no admite y abre Okular. Lo
+configura el módulo `78-qimgv.sh`.
+
+- **Valores por defecto en `/etc/xdg/qimgv/qimgv.conf`**, que qimgv solo lee. Lo que se cambie desde sus ajustes va en
+  `~/.config/qimgv/qimgv.conf` y manda. Ese no va en chezmoi: qimgv lo reescribe (§23, regla 2.5).
+- **`jxlAnimation=true`**: de serie, no abre los JPEG XL animados.
+- **Las imágenes pequeñas se amplían hasta llenar la ventana, al 200 % como mucho** (el usuario): `expandImage=true` y
+  `expandLimit=2`. Son píxeles reales, sin contar la escala de Hyprland. qimgv no admite reglas por tamaño, y el tope es entero:
+  `1.5` lo lee como 0, sin tope.
+- **La rueda cambia el zoom** hacia el cursor y **Ctrl+rueda, la imagen**: hacia arriba, la siguiente (el usuario). También, las
+  flechas y los botones laterales. `zoomStep`, de 0.01 a 0.5, es el paso: 0.2, el de serie.
+- **En español, a pantalla completa, sin los vídeos de la carpeta y con calidad 100 al guardar JPG** (el usuario). Sin
+  `openInFullscreen`, llena la pantalla solo si es la única ventana del espacio: es cosa de Hyprland (`fullscreen_on_one_column`).
+- **Indicador de zoom siempre visible**, salvo al 100 %. Sale abajo a la izquierda, sin opción de moverlo.
+- **Filtro de escalado, el de serie** (`scalingFilter=3`, cúbico). Solo se usa al reducir: por debajo del 50 % promedia por área y
+  enfoca un poco. El 4 solo añade enfoque entre el 50 y el 100 %. Al ampliar, siempre bilineal, sin opción de cambiarlo.
+- **Los atajos son una sola lista**, que sustituye a la de serie entera. Al pasar a otra versión, qimgv la copia a `$HOME`, y desde
+  entonces no vale la de `/etc`.
+- **Limitaciones**: los SVG se convierten a mapa de bits a su tamaño original (borrosos al ampliar) y, si son animados, salen
+  fijos, como los PNG animados. Tampoco admite DWG, DXF, WMF ni EMF, ni JPEG XR sin `jxrlib`.
+- **Probado** en `1.0.2.r190.g3127a2d`, sin pantalla y con carpetas temporales. Aplicado en el sistema instalado (2027-01-01).
+  **Falta** en una instalación.

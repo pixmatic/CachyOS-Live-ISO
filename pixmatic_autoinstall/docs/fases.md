@@ -489,6 +489,13 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
         se monta en solo lectura.
   - [ ] Abrir discos cifrados (USB) desde Dolphin: sin Plasma, nada pide la clave.
   - [ ] Probar en una instalación.
+- [ ] qimgv: módulo `78-qimgv.sh` (decisiones §45).
+  - [x] Predeterminado para las imágenes, y Okular para DjVu, en `desktop.conf` (2027-01-01).
+  - [x] JPEG XL animados (2027-01-01). Probado con carpetas temporales.
+  - [x] Tamaño inicial, con tope del 200 %, y zoom con la rueda (2027-01-01). Igual.
+  - [x] Idioma, pantalla completa, indicador de zoom, vídeos y calidad JPG (2027-01-01). Igual.
+  - [x] Orden por nombre, fondo, barra de información y tira de miniaturas, los de serie (el usuario, 2027-01-01).
+  - [ ] Probar (el usuario): en el sistema instalado y en una instalación.
 - [x] Paquetes `chezmoi` y `etckeeper` instalados (2026-12-27).
 - [ ] `/etc` con **etckeeper**: no restaura nada; el script de primer arranque hace
       `init` y commits en sus distintas fases, y habilita `etckeeper.timer`
