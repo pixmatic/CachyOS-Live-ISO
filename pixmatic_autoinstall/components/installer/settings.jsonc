@@ -427,6 +427,9 @@
         // Consola: directorios en árbol.
         "tree",
 
+        // Consola: sustitutos modernos de find, cd y du, decisiones §30.
+        "fd", "zoxide", "dust",
+
         // Navegadores (firefox va en su grupo).
         "chromium",
 

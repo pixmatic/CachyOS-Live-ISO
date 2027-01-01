@@ -2129,6 +2129,13 @@ sistema instalado y en una instalación limpia (2026-12-30).
 - **fish sin saludo**: el de CachyOS ejecuta `fastfetch`. `~/.config/fish/config.fish` (chezmoi)
   carga su configuración, como el del skel, y después redefine `fish_greeting` vacía; en `conf.d`
   no serviría, porque se lee antes. Sustituye a `conf.d/greeting.fish`.
+- **Comandos modernos en fish** (2027-01-01, el usuario), en `config.fish` (chezmoi) y solo en
+  sesiones interactivas: fish también lo lee con `fish -c`, en sus scripts y en las órdenes por
+  `ssh`. Con alias, los de uso equivalente: `cat` → `bat -pp` y `top` → `btop`. Con abreviaturas,
+  que se expanden a la vista (`Ctrl+Espacio` lo evita), los que cambian de opciones o de
+  comportamiento: `grep` → `rg` (`-r` es reemplazar, y omite ocultos e ignorados), `find` → `fd`,
+  `du` → `dust` y `cd` → `z` (zoxide; puede saltar a otro directorio parecido). `fd`, `zoxide` y
+  `dust` van en `extra_packages`; `bat` llega con `cachyos-fish-config`.
 - **`ttf-firacode-nerd`**: para VS Code, que se configurará más adelante.
 - Las dos fuentes van en `extra_packages` y cumplen `ttf-font-nerd`, así que `goverlay` ya no
   trae `otf-atkinsonhyperlegiblemono-nerd` (§8).
