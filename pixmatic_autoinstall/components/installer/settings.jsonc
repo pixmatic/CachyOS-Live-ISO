@@ -132,7 +132,8 @@
     // PipeWire, códecs de GStreamer, Bluetooth (mandos), fuentes de emoji,
     // CJK y Liberation, y xdg-utils/xdg-user-dirs. Aplicaciones básicas
     // (2026-12-27): firefox en español, dolphin, git, openssh, unzip, rsync,
-    // btop y ripgrep. Lo demás, a false: es una
+    // btop y ripgrep. cachyos-fish-config (2027-01-01): los alias de CachyOS
+    // (ls con eza...), sin su saludo (decisiones §30). Lo demás, a false: es una
     // desviación deliberada respecto a Calamares, que los preselecciona
     // (decisiones §8). Estas listas replican las de Calamares: lo que no esté
     // en ellas va en extra_packages. Excepciones: "Snapper"
@@ -158,7 +159,7 @@
             "cachyos-wallpapers": false
         },
         "CachyOS shell configuration": {
-            "cachyos-fish-config": false,
+            "cachyos-fish-config": true,
             "cachyos-zsh-config": false
         },
         "Base-devel + Common packages": {

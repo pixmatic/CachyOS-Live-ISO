@@ -505,7 +505,7 @@ añade estos repos.
     vacío), no en un grupo, salvo los grupos *Snapper* y *Hyprland
     ecosystem* (abajo). A `false` todo lo
     demás, incluidos *Plymouth* (initramfs sin su hook), `cachyos-fish-config`
-    (se instala `fish` suelto), audio (PipeWire), Bluetooth y *Firefox*.
+    (se instala `fish` suelto; a `true` desde el 2027-01-01, §30), audio (PipeWire), Bluetooth y *Firefox*.
     También `openssh` y `ufw`: sin ellos no hay sshd ni cortafuegos.
   - **Aplicaciones básicas** (2026-12-27, decisión del usuario; amplía el
     sistema mínimo): a `true` en sus grupos, `firefox` y
@@ -2124,7 +2124,11 @@ sistema instalado y en una instalación limpia (2026-12-30).
   seguía pegando lo anterior.
 - **`Ctrl+X` en fish corta** la orden sin ejecutar: la copia y la borra (por defecto solo la
   copia). En `~/.config/fish/conf.d/cut.fish` (chezmoi).
-- **fish sin texto de bienvenida**: `~/.config/fish/conf.d/greeting.fish` (chezmoi).
+- **fish con la configuración de CachyOS** (2027-01-01, el usuario): `cachyos-fish-config`, como
+  en una instalación estándar (`ls` con `eza`, prompt Pure, `man` con `bat`, `!!`...).
+- **fish sin saludo**: el de CachyOS ejecuta `fastfetch`. `~/.config/fish/config.fish` (chezmoi)
+  carga su configuración, como el del skel, y después redefine `fish_greeting` vacía; en `conf.d`
+  no serviría, porque se lee antes. Sustituye a `conf.d/greeting.fish`.
 - **`ttf-firacode-nerd`**: para VS Code, que se configurará más adelante.
 - Las dos fuentes van en `extra_packages` y cumplen `ttf-font-nerd`, así que `goverlay` ya no
   trae `otf-atkinsonhyperlegiblemono-nerd` (§8).
