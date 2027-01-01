@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 #
 # Secretos en el live: la clave db de Secure Boot (decisiones §18), las claves de
-# chezmoi (§26) y los certificados (§35). Lo usan
+# chezmoi (§26), los certificados (§35) y la clave de la RAID (§46). Lo usan
 # pixmatic-install, pixmatic-rescue, pixmatic-menu y pixmatic-gate. Se carga con ".", no se ejecuta;
 # necesita pixmatic_luks_open (disk.sh).
 #

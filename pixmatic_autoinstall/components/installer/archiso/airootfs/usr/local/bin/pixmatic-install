@@ -108,6 +108,12 @@ firstboot="/usr/local/share/pixmatic/firstboot"
 # donde los deja pixmatic_sb_load
 chezmoi_run="${pixmatic_sb_run}/chezmoi"
 certs_run="${pixmatic_sb_run}/certificates"
+# RAID0 de datos (decisiones §46): solo se abre y se monta en el sistema instalado;
+# el instalador no la toca. El UUID lo fija raid-setup.sh de refind_boot
+raid_key_run="${pixmatic_sb_run}/raid/raid0.key"
+raid_key="/var/lib/pixmatic/raid0.key"
+raid_luks_uuid="6bf4e741-ea16-43e1-9515-1b1ff155516d"
+raid_mount="/mnt/raid"
 mapper="${pixmatic_root_mapper}"      # nombre que usa gpt-auto para la raíz LUKS
 opts="noatime,compress=zstd:1"        # montaje de btrfs (Calamares en NVMe, NCI en SSD)
 
@@ -376,10 +382,12 @@ fi
 # nada. Quedan en /run hasta que esté montado el LUKS.
 step "Opening the secrets"
 trap on_exit EXIT
-pixmatic_sb_load chezmoi certificates || die "no secrets; nothing has been written to ${disk}"
+pixmatic_sb_load chezmoi certificates raid || die "no secrets; nothing has been written to ${disk}"
 if [[ -n ${chezmoi_repo} ]]; then
     chezmoi_check || die "no chezmoi keys; nothing has been written to ${disk}"
 fi
+[[ -f ${raid_key_run} && $(stat -c %s "${raid_key_run}") == 64 ]] \
+    || die "no valid RAID key (raid/raid0.key, 64 bytes) in secrets.luks; nothing has been written to ${disk}"
 # Solo el número: los nombres pueden llevar datos personales, y esto va al log
 certs=()
 [[ ! -d ${certs_run} ]] || mapfile -t certs < <(find "${certs_run}" -name '*.p12')
@@ -583,16 +591,19 @@ if [[ -n ${chezmoi_repo} ]]; then
     install -d -m700 "${mnt}/root/pixmatic-chezmoi"
     install -m600 -t "${mnt}/root/pixmatic-chezmoi" "${chezmoi_run}/key.txt" "${chezmoi_run}/deploy"
 fi
+# Clave de la RAID (decisiones §46). En /var/lib y no en /etc/cryptsetup-keys.d,
+# que versiona etckeeper
+install -d -m755 "${mnt}/var/lib/pixmatic"
+install -m600 "${raid_key_run}" "${mnt}${raid_key}"
 # Certificados personales, sin contraseña: solo los lee root (decisiones §35)
 if (( ${#certs[@]} > 0 )); then
-    install -d -m755 "${mnt}/var/lib/pixmatic"
     install -d -m700 "${mnt}/var/lib/pixmatic/certificates"
     install -m600 -t "${mnt}/var/lib/pixmatic/certificates" "${certs[@]}"
 fi
 install -Dm755 "${sign_hook}" "${mnt}/etc/initcpio/post/secureboot-sign"
 pixmatic_sb_cleanup
 
-# Sin /etc/crypttab propio (decisiones §12): gpt-auto desbloquea la raíz
+# La raíz no va en /etc/crypttab (decisiones §12): la desbloquea gpt-auto
 # (/dev/gpt-auto-root-luks -> mapper "root"). El hook pixmatic-unlock pide antes
 # el PIN del TPM2 o una llave FIDO2 (decisiones §19). Las opciones persistentes de
 # la cabecera (allow-discards, sin workqueues) se aplican solas.
@@ -634,6 +645,26 @@ rm -f "${mnt}/etc/machine-id" "${mnt}/var/lib/dbus/machine-id"
 systemd-machine-id-setup --root="${mnt}"
 mkdir -p "${mnt}/var/lib/dbus"
 ln -s /etc/machine-id "${mnt}/var/lib/dbus/machine-id"
+
+# RAID0 de datos (decisiones §46). Con nofail, si falta, el arranque sigue sin
+# esperarla. Las opciones de dm-crypt (allow-discards, sin workqueues) están en su
+# cabecera. Detrás de los comentarios del crypttab del paquete filesystem.
+printf 'raid0 UUID=%s %s nofail\n' "${raid_luks_uuid}" "${raid_key}" >> "${mnt}/etc/crypttab"
+raid_unit="$(systemd-escape -p --suffix=mount "${raid_mount}")"
+cat > "${mnt}/etc/systemd/system/${raid_unit}" <<EOF
+[Unit]
+Description=RAID0 data volume
+
+[Mount]
+What=/dev/mapper/raid0
+Where=${raid_mount}
+Type=xfs
+Options=noatime,nofail
+
+[Install]
+WantedBy=local-fs.target
+EOF
+systemctl --root="${mnt}" enable "${raid_unit}"
 
 # sudo para el grupo wheel (Cal §9)
 install -m 0440 /dev/stdin "${mnt}/etc/sudoers.d/10-installer" <<< '%wheel ALL=(ALL) ALL'

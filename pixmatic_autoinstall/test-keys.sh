@@ -4,7 +4,8 @@
 # -k <dir>), con la misma forma que pixmatic_autoinstall/secrets: secrets.luks y
 # db.pem. secrets.luks se abre con una frase, sin llaves FIDO2. Nunca inscribirlas
 # en el equipo real. No lleva claves de chezmoi ni certificados: para instalar
-# con él, quitar chezmoi_repo y restore_home de settings.jsonc.
+# con él, quitar chezmoi_repo y restore_home de settings.jsonc. La clave de la
+# RAID es inventada: el instalador la exige, pero no abre nada.
 #
 # db.cer es el certificado en DER, para inscribirlo como PK, KEK y db en el menú
 # del firmware de la VM (OVMF con Secure Boot).
@@ -40,6 +41,8 @@ mkfs.ext4 -q "/dev/mapper/${mapper}"
 mount "/dev/mapper/${mapper}" "${work}/mnt"
 install -d -m700 "${work}/mnt/secureboot"
 install -m600 "${work}/db.key" "${out}/db.pem" "${work}/mnt/secureboot/"
+install -d -m700 "${work}/mnt/raid"
+(umask 077; head -c 64 /dev/urandom > "${work}/mnt/raid/raid0.key")
 cleanup
 trap - EXIT
 

@@ -486,8 +486,10 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
         sistema instalado.
   - [x] Corregido el fallo de `77-dolphin.sh` que detuvo el primer arranque en la instalación de 2027-01-01 (decisiones §43).
         Probados los módulos 76, 77, 78 y 90 en un chroot de esa instalación. Falta repetir la instalación.
-  - [ ] Desbloquear `raid0-luks` al arrancar, con `/etc/crypttab` y una unidad `.mount`. Después, ocultarlo en Dolphin y dar el
-        nombre «RAID0» a su contenido, que saldrá aparte.
+  - [x] Abrir y montar `raid0-luks` al arrancar, en `/mnt/raid`; en Dolphin, solo su contenido, como «RAID0» (2027-01-01,
+        decisiones §46).
+  - [x] RAID0: clave y ranura creadas (el usuario, 2027-01-01).
+  - [ ] RAID0: probarlo en una instalación.
   - [ ] Windows, cuando esté cifrado con BitLocker (TPM y PIN): igual, con la opción `bitlk` y una clave de recuperación solo para
         Linux, en `secrets.luks` y fuera de etckeeper. El PIN no sirve desde Linux. Adaptar la regla de «Windows 11» y decidir si
         se monta en solo lectura.

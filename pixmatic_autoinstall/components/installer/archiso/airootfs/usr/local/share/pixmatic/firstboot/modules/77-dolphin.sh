@@ -75,13 +75,15 @@ view "$(xdg_dir VIDEOS)" "${newest_first[@]}" ZoomLevel=12
 view "$(xdg_dir DOWNLOAD)" "${newest_first[@]}" SortFoldersFirst=false GroupedSorting=true GroupRole=type
 
 # Dispositivos: sin la partición LUKS del sistema, que ya sale abierta («Unidad interna»),
-# ni la partición interna con esta ISO (build.sh -d); en un USB, sí sale.
+# ni la partición interna con esta ISO (build.sh -d); en un USB, sí sale. De la RAID,
+# solo su contenido, que se monta al arrancar (decisiones §46).
 udisks_rules="/etc/udev/rules.d/90-pixmatic-udisks.rules"
 install -Dm644 /dev/stdin "${udisks_rules}" <<'EOF'
 # Discos en los gestores de archivos (udisks2): los que no se enseñan y nombres
 SUBSYSTEM=="block", ENV{ID_FS_TYPE}=="crypto_LUKS", ENV{ID_FS_LABEL}=="cachyos-luks", ENV{UDISKS_IGNORE}="1"
 SUBSYSTEM=="block", KERNEL=="nvme*", ENV{ID_FS_TYPE}=="iso9660", ENV{ID_FS_LABEL}=="COS_*", ENV{UDISKS_IGNORE}="1"
-SUBSYSTEM=="block", ENV{ID_FS_TYPE}=="crypto_LUKS", ENV{ID_FS_LABEL}=="raid0-luks", ENV{UDISKS_NAME}="RAID0"
+SUBSYSTEM=="block", ENV{ID_FS_TYPE}=="crypto_LUKS", ENV{ID_FS_LABEL}=="raid0-luks", ENV{UDISKS_IGNORE}="1"
+SUBSYSTEM=="block", ENV{ID_FS_TYPE}=="xfs", ENV{ID_FS_LABEL}=="raid0", ENV{UDISKS_NAME}="RAID0"
 # Partición de datos (tipo GPT) NTFS interna: la de Windows. La de recuperación es de otro tipo
 SUBSYSTEM=="block", KERNEL=="nvme*", ENV{ID_FS_TYPE}=="ntfs", ENV{ID_PART_ENTRY_TYPE}=="ebd0a0a2-b9e5-4433-87c0-68b6b72699c7", ENV{UDISKS_NAME}="Windows 11"
 EOF

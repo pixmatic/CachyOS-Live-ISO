@@ -1042,7 +1042,7 @@ como estaba planteada.
   `blkdiscard -f` de `/dev/mapper/root` (llega al SSD por
   `allow-discards`) y luego `mkfs.btrfs` (que además hace su propio
   discard). Si un discard falla, el instalador se detiene.
-- **Sin `/etc/crypttab` propio**: la línea con `try-empty-password` solo
+- **Sin `/etc/crypttab` propio** (desde 2027-01-01 lo hay, solo para la RAID, §46): la línea con `try-empty-password` solo
   existía por la contraseña vacía. `systemd-gpt-auto-generator` desbloquea
   la raíz con `tpm2-device=auto` (cadena comprobada en su binario, systemd
   262): pide el PIN del TPM2 y, si falla, la frase (clave de
@@ -2258,6 +2258,7 @@ conservan los dos antiguos y `chezmoi-key.sh`; `chezmoi.luks` sigue yendo en la 
   | `secureboot/` | `db.key`, `db.pem` y `GUID`, copiados de `db.luks` |
   | `chezmoi/` | `key.txt` (`age`), `chezmoi.pub` y `deploy` (SSH) |
   | `certificates/` | certificados personales, `.p12` con contraseña vacía |
+  | `raid/` | `raid0.key`, la clave de la RAID (§46) |
 
 - **`secrets-keys.sh`** inscribe las llaves; **`secrets.sh`** lo abre en `/run/pixmatic-secrets`, lo cierra
   y convierte los `.p12` (`add-p12`). `build.sh` se niega a empezar si está abierto.
@@ -2497,7 +2498,7 @@ Decisiones del usuario. Lo configura el módulo `77-dolphin.sh`.
 - **Dispositivos, sin `cachyos-luks` ni la partición interna con esta ISO** (`COS_*`, `build.sh -d`; en un USB sí sale): regla de udev
   `/etc/udev/rules.d/90-pixmatic-udisks.rules`, por etiqueta, con `UDISKS_IGNORE`. Vale para cualquier programa que use udisks2.
   `cachyos-luks` es el sistema, que ya sale abierto como «Unidad interna». Las ESP ya las oculta udisks2.
-- **`raid0-luks` se queda, como «RAID0»** (el usuario): `UDISKS_NAME` en la misma regla, sin tocar la etiqueta del disco. Se queda porque se desbloqueará al arrancar. Entonces saldrán dos, como con el sistema: esa y su
+- **`raid0-luks` se queda, como «RAID0»** (el usuario; desde 2027-01-01 se oculta, y «RAID0» es su contenido, §46): `UDISKS_NAME` en la misma regla, sin tocar la etiqueta del disco. Se queda porque se desbloqueará al arrancar. Entonces saldrán dos, como con el sistema: esa y su
   contenido, y se podrá ocultar igual. Hoy no se abre desde Dolphin, que se queda esperando: la clave la pide `soliduiserver`, de
   Plasma. Lo mismo pasaría con un USB cifrado.
 - **La partición de Windows, como «Windows 11»** (el usuario), en lugar de «Basic data partition», también con `UDISKS_NAME`. Se
@@ -2547,3 +2548,34 @@ configura el módulo `78-qimgv.sh`.
   fijos, como los PNG animados. Tampoco admite DWG, DXF, WMF ni EMF, ni JPEG XR sin `jxrlib`.
 - **Probado** en `1.0.2.r190.g3127a2d`, sin pantalla y con carpetas temporales. Aplicado en el sistema instalado (2027-01-01).
   **Falta** en una instalación.
+
+## 46. RAID0 de datos, abierta al arrancar (2027-01-01)
+
+Decisión del usuario. El sistema instalado abre la RAID0 (`raid0-luks`, XFS) con una clave propia y la monta en `/mnt/raid`.
+La crea `raid-setup.sh` de `refind_boot`; el instalador no la abre, no la formatea ni toca su cabecera.
+
+- **Clave**: 64 bytes aleatorios (512 bits, como la clave maestra de AES-256-XTS), en `secrets.luks` (`raid/raid0.key`, §35). Se
+  crea una sola vez y vale para todas las reinstalaciones. Su ranura usa PBKDF2 con 1000 iteraciones, como las FIDO2 de
+  `systemd-cryptenroll`: con una clave aleatoria, Argon2 solo retrasaría el arranque.
+- **En el sistema instalado, `/var/lib/pixmatic/raid0.key`** (600, de root), con la ruta en `/etc/crypttab`. No en
+  `/etc/cryptsetup-keys.d`, que versiona etckeeper, ni con un enlace ahí, que no hace falta. Los snapshots de `@` también la llevan.
+- **Si falta la clave en `secrets.luks` o no mide 64 bytes, el instalador se detiene** antes de formatear. Que abra la RAID no
+  lo comprueba. `test-keys.sh` pone una inventada.
+- **`/etc/crypttab` con `nofail` y unidad `mnt-raid.mount`** con `noatime,nofail`: si falta la RAID, el sistema arranca sin
+  esperarla. El UUID es el fijo de `raid-setup.sh`. TRIM, con `fstrim.timer`: XFS no tiene discard asíncrono.
+- **La raíz del XFS es de root** (755), para mezclar directorios de root y del usuario (UID 1000, el mismo en cada instalación):
+  los de root, en la raíz, no dentro de los del usuario. Los propietarios quedan en el propio XFS, así que se conservan al reinstalar.
+- **Papelera del usuario, `/mnt/raid/.Trash-1000`** (700), creada a mano una vez: en una raíz de root, los programas no pueden
+  crearla, y lo borrado se copiaría a la de `$HOME`.
+- **Dolphin**: se oculta `raid0-luks` y su contenido sale como «RAID0» (§43).
+- **Al regenerar la RAID, o restaurar una copia de su cabecera sin esta ranura**, hay que volver a añadirla con la misma clave,
+  con la RAID y una llave conectadas; y, si se ha regenerado, con ella montada, volver a crear la papelera:
+
+  ```bash
+  ./pixmatic_autoinstall/secrets.sh open
+  sudo cryptsetup luksAddKey --token-only --token-type systemd-fido2 --pbkdf pbkdf2 --hash sha512 \
+      --pbkdf-force-iterations 1000 /dev/disk/by-uuid/6bf4e741-ea16-43e1-9515-1b1ff155516d \
+      /run/pixmatic-secrets/raid/raid0.key
+  ./pixmatic_autoinstall/secrets.sh close
+  sudo install -d -m700 -o 1000 -g 1000 /mnt/raid/.Trash-1000
+  ```
