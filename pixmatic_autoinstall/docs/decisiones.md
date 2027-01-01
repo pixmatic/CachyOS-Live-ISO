@@ -544,7 +544,11 @@ añade estos repos.
     Hyprland. Portapapeles: `copyq`. Máquinas virtuales: `virt-manager`,
     `qemu-desktop`, `libvirt` y `swtpm`, con `dnsmasq` a `true` en su grupo
     (red de las VM). Contenedores: `podman`, `podman-desktop` y
-    `podman-compose`; `distrobox` con `distroshelf`. Además, `gaming_packages` a `true`.
+    `podman-compose`; `distrobox` con `distroshelf`. Rust: `rustup` (2027-01-01), que
+    sustituye al paquete `rust`; el módulo `86-rustup.sh` del primer arranque ejecuta
+    `rustup default stable` como el usuario. Para los salvapantallas (2027-01-01): `foot`,
+    `figlet`, `cmatrix`, `python-pygame`, `tty-clock`, `asciiquarium`,
+    `cargo-hack`, `labwc` y `wtype`. Además, `gaming_packages` a `true`.
   - **Grupo *Hyprland ecosystem*** (2026-12-27, decisión del usuario): segunda
     excepción a replicar Calamares, con las utilidades del ecosistema. A
     `true`: `xdg-desktop-portal-hyprland`,
