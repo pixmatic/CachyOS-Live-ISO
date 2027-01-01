@@ -8,7 +8,9 @@ installed dolphin || return 0
 # no las pone, ni la sección.
 places="${home}/.local/share/user-places.xbel"
 [[ ! -e ${places} ]] || die "${places} already exists"
-as_user install -Dm600 /dev/stdin "${places}" <<EOF
+# Con install de root, no con as_user: el usuario no puede abrir un /dev/stdin creado por root
+as_user mkdir -p "${places%/*}"
+install -m600 -o "${username}" -g "${username}" /dev/stdin "${places}" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE xbel>
 <xbel xmlns:bookmark="http://www.freedesktop.org/standards/desktop-bookmarks">

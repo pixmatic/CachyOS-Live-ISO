@@ -484,6 +484,8 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
   - [x] Lugares, sin la sección Recientes; sin Baloo (2026-12-31, decisiones §43). Igual.
   - [ ] Dispositivos, sin `cachyos-luks` ni `COS_*`, con «RAID0» y «Windows 11»: regla de udev (2026-12-31, decisiones §43). Falta aplicarla en el
         sistema instalado.
+  - [x] Corregido el fallo de `77-dolphin.sh` que detuvo el primer arranque en la instalación de 2027-01-01 (decisiones §43).
+        Probados los módulos 76, 77, 78 y 90 en un chroot de esa instalación. Falta repetir la instalación.
   - [ ] Desbloquear `raid0-luks` al arrancar, con `/etc/crypttab` y una unidad `.mount`. Después, ocultarlo en Dolphin y dar el
         nombre «RAID0» a su contenido, que saldrá aparte.
   - [ ] Windows, cuando esté cifrado con BitLocker (TPM y PIN): igual, con la opción `bitlk` y una clave de recuperación solo para

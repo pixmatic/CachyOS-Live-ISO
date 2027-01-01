@@ -2499,6 +2499,9 @@ Decisiones del usuario. Lo configura el módulo `77-dolphin.sh`.
   monta en lectura y escritura (`ntfs3`): sin cambios de momento.
 - **Probado** en Dolphin 26.12.0 con un `$HOME` temporal, abriéndolo varias veces, salvo el tamaño de los iconos. Aplicado en el
   sistema instalado (2026-12-31), con `GlobalViewProps` en `~/.config/dolphinrc`. **Falta** en una instalación.
+- **Fallo en la instalación de 2027-01-01**: `as_user install … /dev/stdin <<EOF` da «Permission denied», porque el usuario no puede
+  volver a abrir un stdin creado por root, y el primer arranque se detuvo ahí. Ahora el fichero lo crea root, con `-o` y `-g`. En los
+  módulos, para escribir como el usuario: eso, o `as_user tee`, que no abre `/dev/stdin`.
 
 ## 44. `save-config`: guardar los dotfiles (2026-12-31)
 
