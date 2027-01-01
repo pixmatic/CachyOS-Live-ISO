@@ -2140,6 +2140,11 @@ sistema instalado y en una instalación limpia (2026-12-30).
   comportamiento: `grep` → `rg` (`-r` es reemplazar, y omite ocultos e ignorados), `find` → `fd`,
   `du` → `dust` y `cd` → `z` (zoxide; puede saltar a otro directorio parecido). `fd`, `zoxide` y
   `dust` van en `extra_packages`; `bat` llega con `cachyos-fish-config`.
+- **Editor de la consola: `micro`** (2027-01-01, el usuario). `EDITOR` y `VISUAL` en
+  `~/.config/fish/conf.d/editor.fish` (chezmoi): sin ellas, `git commit` y otros buscan `vi` o
+  `nano`, que no se instalan. En `conf.d`, y antes por orden alfabético que
+  `pixmatic-hyprland.fish`, para que las herede Hyprland. `nano`, `vi` y `vim` son alias de
+  `micro` en las sesiones interactivas (`config.fish`).
 - **`ttf-firacode-nerd`**: para VS Code, que se configurará más adelante.
 - Las dos fuentes van en `extra_packages` y cumplen `ttf-font-nerd`, así que `goverlay` ya no
   trae `otf-atkinsonhyperlegiblemono-nerd` (§8).
