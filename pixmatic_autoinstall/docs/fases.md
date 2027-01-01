@@ -474,6 +474,21 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
   - [x] Botón de inicio y contenedores (2026-12-31). Probados con un perfil temporal.
   - [x] Pestañas verticales, buscador, notificaciones, DNS, telemetría, IA y traducción (2026-12-31). Igual.
   - [ ] Probar (el usuario): en el sistema instalado y en una instalación.
+- [ ] Dolphin:
+  - [x] Sin carpeta Escritorio: módulo `76-user-dirs.sh` (2026-12-31, decisiones §42). Aplicado en el
+        sistema instalado.
+  - [x] Panel Lugares con `~/repos` y sin «Escritorio»: módulo `77-dolphin.sh` (2026-12-31, decisiones §43). Igual.
+  - [x] Vistas por carpeta: `$HOME`, Imágenes, Vídeos y Descargas (2026-12-31, decisiones §43). Igual.
+  - [x] Lugares, sin la sección Recientes; sin Baloo (2026-12-31, decisiones §43). Igual.
+  - [ ] Dispositivos, sin `cachyos-luks` ni `COS_*`, con «RAID0» y «Windows 11»: regla de udev (2026-12-31, decisiones §43). Falta aplicarla en el
+        sistema instalado.
+  - [ ] Desbloquear `raid0-luks` al arrancar, con `/etc/crypttab` y una unidad `.mount`. Después, ocultarlo en Dolphin y dar el
+        nombre «RAID0» a su contenido, que saldrá aparte.
+  - [ ] Windows, cuando esté cifrado con BitLocker (TPM y PIN): igual, con la opción `bitlk` y una clave de recuperación solo para
+        Linux, en `secrets.luks` y fuera de etckeeper. El PIN no sirve desde Linux. Adaptar la regla de «Windows 11» y decidir si
+        se monta en solo lectura.
+  - [ ] Abrir discos cifrados (USB) desde Dolphin: sin Plasma, nada pide la clave.
+  - [ ] Probar en una instalación.
 - [x] Paquetes `chezmoi` y `etckeeper` instalados (2026-12-27).
 - [ ] `/etc` con **etckeeper**: no restaura nada; el script de primer arranque hace
       `init` y commits en sus distintas fases, y habilita `etckeeper.timer`

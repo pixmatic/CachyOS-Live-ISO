@@ -2432,6 +2432,54 @@ extensiones y los marcadores: aquí va solo lo que no sincroniza.
 - **Sin DNS seguro, telemetría, estudios ni IA.** Firefox cuenta el traductor como IA: se queda, pero sin ofrecerse solo.
 - **Probado** en Firefox 162 con un perfil temporal y `/etc` simulado. **Falta** en una instalación.
 
+## 42. Sin carpeta Escritorio (2026-12-31)
+
+Decisión del usuario: no hay iconos en el fondo, así que `~/Escritorio` sobra.
+
+- La crea `xdg-user-dirs.service` al entrar por primera vez en la sesión gráfica, no el instalador. El módulo
+  `76-user-dirs.sh` apunta antes `XDG_DESKTOP_DIR` a `$HOME`, y así no llega a existir. Es la forma prevista de
+  desactivar una carpeta, y el servicio la respeta en los inicios siguientes. Las demás las crea ya el módulo, porque
+  Dolphin guarda en ellas sus vistas (§43).
+- **No basta con quitarla de `/etc/xdg/user-dirs.defaults`**: sin valor, las aplicaciones usan `~/Desktop`.
+- **Efectos**: lo que un programa quiera dejar en el escritorio (p. ej. accesos directos de Steam o Wine) irá a
+  `$HOME`. El panel Lugares de Dolphin mostraría «Escritorio» apuntando ahí: se quita en §43.
+- **Probado** con un `$HOME` temporal y aplicado en el sistema instalado (2026-12-31). **Falta** en una instalación.
+
+## 43. Dolphin (2026-12-31)
+
+Decisiones del usuario. Lo configura el módulo `77-dolphin.sh`.
+
+- **Panel Lugares con `~/repos`, como «Repositorios», y sin «Escritorio»** (§42). No hay un ajuste para no mostrarlo: Dolphin lo pone al crear
+  `~/.local/share/user-places.xbel`. El módulo crea antes ese fichero, solo con la carpeta personal y `~/repos`; Dolphin añade las demás
+  entradas de serie, pero no esa. No va en chezmoi: Dolphin lo reescribe (§23, regla 2.5).
+- **Vista general, la de serie** (iconos, por nombre), y **cada carpeta recuerda la suya**: `GlobalViewProps=false`, en
+  `/etc/xdg/dolphinrc`, que el usuario puede cambiar desde Dolphin (lo suyo va en `~/.config/dolphinrc` y manda).
+- **Vistas propias**, solo con lo que cambia; las subcarpetas no las heredan:
+
+  | Carpeta | Vista |
+  |---|---|
+  | `$HOME` | con ficheros ocultos |
+  | Imágenes y Vídeos | lo más reciente primero (fecha de modificación), con las carpetas delante, e iconos de 192 px (de serie, 64) |
+  | Descargas | agrupada por tipo y, en cada grupo, lo más reciente primero. De serie, Dolphin la agrupa por fecha |
+
+- **Se guardan en un atributo extendido** de cada carpeta (`user.kde.fm.viewproperties#1`), con `setfattr`, que es donde las guarda
+  Dolphin. No en chezmoi, que no copia atributos, ni en ficheros `.directory`. Son valores iniciales: se cambian desde Dolphin.
+- **Con fecha futura** (2099): en su primer inicio, Dolphin da por caducadas las vistas anteriores, y Descargas volvería a la de serie.
+- **Sin Baloo**, el indexador de KDE, que en Hyprland no arranca: «Modificado hoy» y «Modificado ayer» salían vacías en Lugares. El módulo pone
+  `withBaloo` en el mismo `user-places.xbel`: Dolphin las da por añadidas y no crea ni la sección, Recientes. Marcarla como oculta no
+  sirve, porque al completar el fichero la vuelve a mostrar; en el sistema instalado, ya completo, sí. Tampoco hay columnas de artista, álbum o duración.
+- **Dispositivos, sin `cachyos-luks` ni la partición interna con esta ISO** (`COS_*`, `build.sh -d`; en un USB sí sale): regla de udev
+  `/etc/udev/rules.d/90-pixmatic-udisks.rules`, por etiqueta, con `UDISKS_IGNORE`. Vale para cualquier programa que use udisks2.
+  `cachyos-luks` es el sistema, que ya sale abierto como «Unidad interna». Las ESP ya las oculta udisks2.
+- **`raid0-luks` se queda, como «RAID0»** (el usuario): `UDISKS_NAME` en la misma regla, sin tocar la etiqueta del disco. Se queda porque se desbloqueará al arrancar. Entonces saldrán dos, como con el sistema: esa y su
+  contenido, y se podrá ocultar igual. Hoy no se abre desde Dolphin, que se queda esperando: la clave la pide `soliduiserver`, de
+  Plasma. Lo mismo pasaría con un USB cifrado.
+- **La partición de Windows, como «Windows 11»** (el usuario), en lugar de «Basic data partition», también con `UDISKS_NAME`. Se
+  reconoce por ser NTFS, interna y de tipo «datos básicos», no por su UUID, que cambiaría al reinstalar Windows. Al pulsarla se
+  monta en lectura y escritura (`ntfs3`): sin cambios de momento.
+- **Probado** en Dolphin 26.12.0 con un `$HOME` temporal, abriéndolo varias veces, salvo el tamaño de los iconos. Aplicado en el
+  sistema instalado (2026-12-31), con `GlobalViewProps` en `~/.config/dolphinrc`. **Falta** en una instalación.
+
 ## 44. `save-config`: guardar los dotfiles (2026-12-31)
 
 Pedido por el usuario. `save-config -m "mensaje" [--add fichero]...` lleva al repo de chezmoi los ficheros de `$HOME`
