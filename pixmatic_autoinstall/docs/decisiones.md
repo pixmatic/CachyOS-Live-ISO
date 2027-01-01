@@ -2053,10 +2053,14 @@ aplicaciones, al estilo de GNOME, en vez de un fondo: una fila de favoritas y de
     prueba con la siguiente**.
   - Probado en el sistema instalado (el usuario, 2026-12-31). `hyprshot` ya no se instala.
 - **Portapapeles** (`Clipboard.qml` y `clipboard-read.sh`, el usuario, 2027-01-01): al copiar o cortar
-  suena un clic (`button-pressed`, de `ocean-sound-theme`) y lo copiado sale 1,5 s en el centro, en
-  600×400. Se ajusta en `[portapapeles]` de `desktop.conf` (§39).
-  - Texto, más grande cuanto más corto y con «…» si no cabe; imágenes, ajustadas a la ventana y al
-    200 % como mucho; ficheros, con icono o miniatura, nombre y carpeta (si son varios, los doce primeros).
+  suena un clic (`button-pressed`, de `ocean-sound-theme`) y lo copiado sale 1,5 s, centrado y
+  al 40 % de la altura. Se ajusta en `[portapapeles]` de `desktop.conf` (§39).
+  - Texto: la ventana se adapta a él, hasta 1920×1080 píxeles reales; solo entonces se parten las líneas, y
+    acaba en «…» si no cabe. La letra, la de Alacritty, es más grande cuanto más corto el texto.
+  - Texto con formato (`text/html`): con sus colores, listas y tablas, hasta donde llega el HTML de Qt. Sin
+    imágenes, para no pedirlas a internet.
+  - Lo demás, en 600×400: imágenes, ajustadas a la ventana y al 200 % como mucho; ficheros, con icono o
+    miniatura, nombre y carpeta (si son varios, los doce primeros).
   - Con el cursor encima no se va hasta que sale; si ya estaba ahí al copiar, solo si se mueve. La
     posición se pregunta a Hyprland mientras está a la vista, para que los clics la atraviesen.
   - «Cortado» solo con ficheros: con lo demás, el portapapeles no lo distingue de copiar.
