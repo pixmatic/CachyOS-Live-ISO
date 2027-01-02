@@ -926,10 +926,12 @@ accidentales es elegir el disco y confirmar el borrado.
   la configuración es siempre `/etc/pixmatic/settings.jsonc`. Sin opciones
   (ni `-d` ni otra ruta de configuración). Se quitan de `settings.jsonc`
   `device` y `on_finish`. El instalador no pregunta nada (§9).
-- **Al terminar bien**: el menú ofrece *Reiniciar*, *Apagar* o *Salir a la
-  consola*. **Si falla**: el error queda en pantalla (y en
-  `/var/log/pixmatic-install.log`), se indica la ruta del log y se sale del
-  menú a la consola, con lo montado en `/mnt` para depurar.
+- **Al terminar bien**, reinicia solo (el usuario, 2027-01-02; antes, un menú).
+  Los `WARNING` no cuentan como fallo: quedan en el log, también en el sistema
+  instalado. **Si falla**: el error queda en pantalla (y en
+  `/var/log/pixmatic-install.log`), se indica la ruta del log y se espera a
+  Intro; después, un menú: consola del live, volver al menú del instalador,
+  reiniciar o apagar. Lo montado en `/mnt` se queda, para depurar.
 - **Editar configuración**: `nano` sobre `/etc/pixmatic/settings.jsonc`; al
   cerrar se valida como lo lee el instalador (objeto JSON sin las líneas
   `//`) y, si no vale, se ofrece volver a editar o deshacer los cambios.

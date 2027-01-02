@@ -268,6 +268,8 @@ Instaladores oficiales (Calamares con Hyprland, `cachyos-installer` con
       (`xterm-noapp`), motivo visible cuando la lista de paquetes no se
       resuelve, y `geo-mirror` + `cdn-mirror` para `[chaotic-aur]` en el
       `pacstrap` (decisiones §9 y §10).
+- [x] Reinicio automático si la instalación termina bien; si falla, Intro y menú (2027-01-02,
+      decisiones §10). Probado con comandos simulados; falta en una instalación.
 - [ ] Red: el menú no configura wifi; hoy, *Consola del live* → `nmtui` →
       `sudo pixmatic-menu`.
 - [x] Teclado de consola: español en el live (`vconsole.conf` del overlay);

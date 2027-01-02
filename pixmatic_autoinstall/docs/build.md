@@ -257,8 +257,8 @@ autologin de `liveuser` (sudo sin contraseña) en tty1 → motd → **menú del
 instalador** (`pixmatic-menu`, lanzado por `/etc/profile.d/pixmatic-menu.sh`
 en tty1 y al entrar por SSH;
 [decisiones.md §10](decisiones.md#10-menú-del-live-2026-11-17)): instalar
-(elegir disco de la lista y confirmar el borrado; al terminar, reiniciar,
-apagar o consola), editar `settings.jsonc` (`/etc/pixmatic/settings.jsonc`,
+(elegir disco de la lista y confirmar el borrado; al terminar bien, reinicia solo;
+si falla, menú con consola, reiniciar o apagar), editar `settings.jsonc` (`/etc/pixmatic/settings.jsonc`,
 con sus comentarios),
 regenerar y firmar la UKI (§18)
 o abrir una consola en un sistema ya instalado (`pixmatic-rescue`,
