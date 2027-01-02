@@ -2158,6 +2158,8 @@ sistema instalado y en una instalación limpia (2026-12-30).
   `dust` van en `extra_packages`; `bat` llega con `cachyos-fish-config`.
   `z` usa las completaciones de `cd` (2027-01-02): con las de zoxide, fish no sugería la carpeta
   al escribir. Se pierde su lista con espacio y tabulador; la misma la da `zi`.
+  `cd carpeta` sin barra final no se guarda en el historial (`fish_should_add_to_history`): fish la
+  sugería antes que `carpeta/`, y al aceptarla no se podía seguir con la subcarpeta.
 - **Editor de la consola: `micro`** (2027-01-01, el usuario). `EDITOR` y `VISUAL` en
   `~/.config/fish/conf.d/editor.fish` (chezmoi): sin ellas, `git commit` y otros buscan `vi` o
   `nano`, que no se instalan. En `conf.d`, y antes por orden alfabético que
