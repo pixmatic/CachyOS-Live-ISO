@@ -1585,8 +1585,9 @@ Clave `aur_packages` de `settings.jsonc`: array de *pkgbase*, vacío por defecto
 
 Decisión del usuario, implementada y probada en una instalación (2026-12-30): el instalador configura lo mínimo
 imprescindible y el resto lo hace un script en el primer arranque, lanzado por systemd,
-visible en pantalla y antes del entorno gráfico. Si falla, se detiene: se arregla el
-instalador y se repite la instalación.
+visible en pantalla y antes del entorno gráfico. Si falla un módulo, sigue con los demás y
+avisa al final (2027-01-02); si falla otra cosa, se detiene: se arregla el instalador y se
+repite la instalación.
 
 ### Reparto
 
@@ -1663,7 +1664,16 @@ teclado, etc.
 - La marca `/etc/pixmatic/firstboot-pending` mete eso en el initramfs del `pacstrap`; el
   script la borra, y la UKI que regenera al final ya no lo lleva.
 - **Se deshabilita al empezar**: se ejecuta una sola vez, termine bien o mal.
-- **Si falla, se detiene sin más y deja el control de la consola** (el usuario): ni espera
+- **Si falla un módulo, sigue con los siguientes** (el usuario, 2027-01-02; antes, se detenía
+  ahí). Al final, antes de reiniciar, sale en tty1 «Hubo errores en los siguientes módulos:»,
+  con el error de cada uno, y se espera a que se pulse Intro; después reinicia y arranca Hyprland.
+  - El módulo se corta en el error, sin deshacer lo hecho. Lo que deje en `/etc` va en su propio
+    commit de etckeeper, con «(failed)».
+  - Cada módulo va en un subshell: sus variables y funciones no llegan a los demás.
+  - Un fallo puede arrastrar otros: sin `chezmoi`, Hyprland crea su propia configuración (§7), y
+    las claves se quedan en `/root/pixmatic-chezmoi` (§26).
+- **Si falla algo que no es un módulo, se detiene** (PIN, `etckeeper init`, UKI, inicio de sesión automático,
+  instantánea) y deja el control de la consola (el usuario): ni espera
   ni reinicia. Al salir entra getty en tty1, con su `login:` y sin entorno gráfico. Como
   getty limpia la pantalla, el script deja el error y la ruta del log en `/run/issue`,
   que `agetty` muestra encima del `login:`. La instalación se da por fallida y hay que
@@ -1734,10 +1744,10 @@ aplicación.
       en cada caso cómo configurar esa aplicación.
 3. **Un módulo por aplicación**, en su propio fichero y en un orden fijo. Si el paquete no
    está instalado, se salta. Al terminar cada uno, un commit de etckeeper con su nombre.
-4. **Todo se comprueba, y cualquier fallo es un error de instalación.** Cada módulo
+4. **Todo se comprueba, y cualquier fallo es un error.** Cada módulo
    verifica el resultado, no solo que el comando no haya dado error. No hay pasos
-   opcionales ni reintento del script tras un fallo: se arregla y se repite la
-   instalación (§22). Lo que use la red sí se reintenta dentro del propio paso, por si
+   opcionales ni reintento del script tras un fallo. El de un módulo no detiene a los
+   demás: se avisa al final (§22). Lo que use la red sí se reintenta dentro del propio paso, por si
    hubo un corte o la descarga está mal; si sigue fallando, es un fallo más.
 5. **Lo interactivo, al principio y junto**; después, todo desatendido. Lo que quede para
    hacer a mano (método 5 de la regla 1) se muestra al terminar y se guarda en una lista.
@@ -1867,8 +1877,8 @@ el `$HOME`.
 - **Módulo `80-chezmoi.sh`** del primer arranque: pone la clave de `age` en
   `~/.config/chezmoi/key.txt`, ejecuta `chezmoi init` y `chezmoi apply` como el usuario,
   comprueba con `chezmoi verify` y borra las claves de `/root`. Es el primer módulo que usa
-  la red: la espera reintentando unos 2 minutos, y el clonado, tres veces. Si falla, falla la
-  instalación (§23).
+  la red: la espera reintentando unos 2 minutos, y el clonado, tres veces. Si falla, se avisa
+  al final (§22), y las claves pueden quedarse en `/root/pixmatic-chezmoi`: hay que borrarlas a mano.
 - **Las claves de host de GitHub** se piden por HTTPS a `api.github.com/meta` en ese momento:
   no se acepta cualquiera ni se fijan en el repo, donde caducarían si GitHub las cambia.
 - El clon queda con la URL SSH: la *deploy key* se borra, así que para `pull` y `push` hace

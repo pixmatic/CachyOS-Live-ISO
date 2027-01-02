@@ -1,7 +1,7 @@
 installed hyprland || return 0
 
 # hyprland.lua (terminal, teclado…) es de chezmoi (decisiones §7): aquí no se crea.
-# Es el último módulo: si falla otro, entrar en tty1 no lanza Hyprland.
+# Es el último módulo. Se ejecuta aunque hayan fallado otros (decisiones §22).
 
 # El login de fish en tty1 lanza Hyprland (el Exec= de hyprland.desktop, con
 # nuestro lanzador). Con "exec": al salir de Hyprland se cierra la sesión, y

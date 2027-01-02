@@ -7,15 +7,18 @@
 #   2. modules/*.sh, por orden: un módulo por aplicación, y tras cada uno, un
 #      commit de etckeeper con su nombre.
 #   3. UKI nueva, inicio de sesión automático (que activa Hyprland), instantánea
-#      y reinicio.
+#      y reinicio. Si ha fallado algún módulo, antes de reiniciar salen cuáles y
+#      se espera a que se pulse Intro.
 #
 # Habilita servicios, no los inicia: ya arrancarán tras el reinicio.
 #
-# Cualquier fallo invalida la instalación: se detiene, deja la consola y no hay
-# entorno gráfico. El log queda en el disco, para leerlo desde el rescate.
+# Un módulo que falla se queda a medias, y se sigue con el siguiente. Cualquier
+# otro fallo invalida la instalación: se detiene, deja la consola y no hay entorno
+# gráfico. El log queda en el disco, para leerlo desde el rescate.
 #
 # Un módulo se carga con ".", así que puede usar las funciones y variables de
-# aquí. Si su paquete no está: installed <paquete> || return 0.
+# aquí, pero en un subshell: las suyas no llegan a los demás. Si su paquete no
+# está: installed <paquete> || return 0.
 
 set -Eeuo pipefail
 
@@ -24,6 +27,7 @@ log="/var/log/pixmatic-firstboot.log"
 flag="/etc/pixmatic/firstboot-pending"   # la mete en el initramfs pixmatic-unlock
 autologin="/etc/systemd/system/getty@tty1.service.d/autologin.conf"
 uki="/boot/EFI/BOOT/BOOTX64.EFI"
+module_error="/run/pixmatic-firstboot-error"   # el error de un módulo sale así de su subshell
 
 [[ ${EUID} -eq 0 ]] || { echo "ERROR: Run as root" >&2; exit 1; }
 [[ -e ${flag} ]] || { echo "ERROR: the first boot configuration has already run" >&2; exit 1; }
@@ -74,6 +78,30 @@ record() {  # <mensaje>
     ! etckeeper unclean || die "etckeeper has not recorded: $1"
 }
 
+# Ejecuta una parte de un módulo. Si falla, lo anota en "failures" y sigue. No se
+# puede llamar desde un if, && o ||: bash ignoraría los errores dentro del módulo.
+failures=()
+attempt() {  # <módulo> <orden>...
+    local module_name="$1" rc error
+    shift
+    failed_at=""
+    : > "${module_error}"
+    set +e
+    (
+        trap 'printf "%s" "${failed_at}" > "${module_error}"' EXIT
+        set -e
+        "$@"
+    )
+    rc=$?
+    set -e
+    failed_at=""
+    (( rc != 0 )) || return 0
+    error="$(< "${module_error}")"
+    error="${error:-exit code ${rc}}"
+    echo "ERROR: module ${module_name} FAILED: ${error}"
+    failures+=("${module_name}: ${error%%$'\n'*}")
+}
+
 systemctl disable pixmatic-firstboot.service
 . /usr/local/lib/pixmatic/settings.sh
 username="$(cfg user_name)"
@@ -104,9 +132,14 @@ fi
 
 for module in "${dir}"/modules/*.sh; do
     name="$(basename "${module}" .sh)"
-    step "${name#*-}"
-    . "${module}"
-    record "pixmatic: ${name#*-}"
+    name="${name#*-}"
+    step "${name}"
+    failed_before=${#failures[@]}
+    attempt "${name}" . "${module}"
+    # También lo que deje a medias: si no, iría en el commit del siguiente
+    message="pixmatic: ${name}"
+    (( ${#failures[@]} == failed_before )) || message+=" (failed)"
+    attempt "${name}" record "${message}"
 done
 
 # --- 3. Final -----------------------------------------------------------------
@@ -135,6 +168,17 @@ record "pixmatic: automatic login"
 if installed cachyos-snapper-support; then
     step "Snapshot"
     snapper -c root create --description 'First boot configuration' --userdata 'important=yes'
+fi
+
+if (( ${#failures[@]} > 0 )); then
+    step "Finished with errors"
+    echo "Hubo errores en los siguientes módulos:"
+    printf '  - %s\n' "${failures[@]}"
+    printf '\nLog: %s\n\nPulsa Intro para reiniciar e iniciar Hyprland.\n' "${log}"
+    sync
+    # Sin lo que se haya tecleado antes de salir el aviso
+    while read -r -s -t 0.1 -n 1000; do :; done
+    read -r -s || true
 fi
 
 step "Finished: rebooting"

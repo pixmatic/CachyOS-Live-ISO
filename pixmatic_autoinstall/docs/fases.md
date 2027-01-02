@@ -429,8 +429,11 @@ reinicia ([decisiones.md §22](decisiones.md#22-script-de-primer-arranque-2026-1
       nuevo ligado a los PCR, UKI firmada y arrancada con Secure Boot activo, `/proc/cmdline`
       igual que `/etc/kernel/cmdline`, dotfiles y `$HOME` restaurados, Hyprland a 4K y
       120 Hz, ninguna unidad fallida y ningún `.pacnew`.
-- [ ] Probar (el usuario): un fallo provocado (no arranca
-      Hyprland, el error se ve en tty1 y se puede entrar por la consola).
+- [x] Un módulo que falla no detiene a los demás: aviso al final, e Intro para seguir (2027-01-02,
+      decisiones §22). Probado con módulos y comandos simulados.
+- [ ] Probar (el usuario): un fallo provocado en un módulo (aviso en tty1, Intro, reinicio y
+      Hyprland) y otro fuera de ellos (no arranca Hyprland, el error se ve en tty1 y se puede entrar
+      por la consola).
 
 ## Fase 5e: pantalla de desbloqueo
 
