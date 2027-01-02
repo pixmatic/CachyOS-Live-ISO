@@ -2134,6 +2134,9 @@ sistema instalado y en una instalación limpia (2026-12-30).
 - **fish sin saludo**: el de CachyOS ejecuta `fastfetch`. `~/.config/fish/config.fish` (chezmoi)
   carga su configuración, como el del skel, y después redefine `fish_greeting` vacía; en `conf.d`
   no serviría, porque se lee antes. Sustituye a `conf.d/greeting.fish`.
+- **Aviso al terminar una orden** con la terminal en segundo plano (2027-01-02, el usuario): lo
+  trae `cachyos-fish-config` (*done*). En `config.fish` (chezmoi), a partir de 1 s en lugar de 10
+  y sin caducar en lugar de 3 s, como los de Claude Code. El clic no lleva a la ventana.
 - **Comandos modernos en fish** (2027-01-01, el usuario), en `config.fish` (chezmoi) y solo en
   sesiones interactivas: fish también lo lee con `fish -c`, en sus scripts y en las órdenes por
   `ssh`. Con alias, los de uso equivalente: `cat` → `bat -pp` y `top` → `btop`. Con abreviaturas,
