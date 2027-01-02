@@ -2516,6 +2516,9 @@ Decisión del usuario: no hay iconos en el fondo, así que `~/Escritorio` sobra.
   `76-user-dirs.sh` apunta antes `XDG_DESKTOP_DIR` a `$HOME`, y así no llega a existir. Es la forma prevista de
   desactivar una carpeta, y el servicio la respeta en los inicios siguientes. Las demás las crea ya el módulo, porque
   Dolphin guarda en ellas sus vistas (§43).
+- **Sin gestor de contraseñas** (2027-01-02): van en Bitwarden. La cuenta sincroniza ese ajuste, así que puede llegar a otros equipos.
+- **Fijadas en la barra**: uBlock Origin, Dark Reader y Bitwarden (2027-01-02). La cuenta no sincroniza la barra. Por política, sin
+  instalarlas: solo dice dónde va el botón al llegar la extensión, y se puede mover.
 - **No basta con quitarla de `/etc/xdg/user-dirs.defaults`**: sin valor, las aplicaciones usan `~/Desktop`.
 - **Efectos**: lo que un programa quiera dejar en el escritorio (p. ej. accesos directos de Steam o Wine) irá a
   `$HOME`. El panel Lugares de Dolphin mostraría «Escritorio» apuntando ahí: se quita en §43.

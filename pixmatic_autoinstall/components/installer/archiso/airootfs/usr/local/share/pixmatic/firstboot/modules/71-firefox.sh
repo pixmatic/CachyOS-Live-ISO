@@ -18,6 +18,16 @@ policy_json="$(jq -n '{ policies: {
         Remove: ["Google", "Bing", "Ecosia", "Perplexity", "Qwant", "Wikipedia (es)", "Wikipedia (en)", "eBay"]
     },
 
+    # Contraseñas, en Bitwarden: ni guardarlas ni preguntar
+    PasswordManagerEnabled: false,
+
+    # Extensiones fijadas en la barra al instalarlas la cuenta, que no sincroniza la barra
+    ExtensionSettings: {
+        "uBlock0@raymondhill.net": { default_area: "navbar" },
+        "addon@darkreader.org": { default_area: "navbar" },
+        "{446900e4-71c2-419f-a6a7-df9c091e268b}": { default_area: "navbar" }   # Bitwarden
+    },
+
     # Ninguna web puede enviarlas ni pedir permiso
     Permissions: { Notifications: { BlockNewRequests: true, Locked: true } },
 
